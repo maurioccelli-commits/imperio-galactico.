@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Player {
+  id            String   @id @default(cuid())
+  telegramId    String?  @unique
+  commanderName String
+  createdAt     DateTime @default(now())
+  mainPlanet    Planet?  @relation("MainPlanet")
+  ownedPlanets  Planet[] @relation("PlanetOwner")
+}
+
+model Sector {
+  id      String       @id @default(cuid())
+  number  Int          @unique
+  name    String
+  systems StarSystem[]
+}
+
+model StarSystem {
+  id       String   @id @default(cuid())
+  sectorId String
+  number   Int
+  name     String
+  sector   Sector   @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  planets  Planet[]
+  @@unique([sectorId, number])
+}
+
+model Planet {
+  id                  String            @id @default(cuid())
+  name                String
+  planetType          String
+  size                String
+  isMainPlanet        Boolean           @default(false)
+  ownerId             String?
+  mainOwnerId         String?           @unique
+  systemId            String?
+  owner               Player?           @relation("PlanetOwner", fields: [ownerId], references: [id])
+  mainOwner           Player?           @relation("MainPlanet", fields: [mainOwnerId], references: [id])
+  system              StarSystem?       @relation(fields: [systemId], references: [id])
+  buildings           Building[]
+  constructionJobs    ConstructionJob[]
+  iron                BigInt            @default(5000)
+  titanium            BigInt            @default(2000)
+  uranium             BigInt            @default(500)
+  crystal             BigInt            @default(1500)
+  fuel                BigInt            @default(3000)
+  food                BigInt            @default(5000)
+  credits             BigInt            @default(10000)
+  energy              BigInt            @default(1000)
+  population          Int               @default(1000)
+  workers             Int               @default(500)
+  lastEconomyUpdateAt DateTime          @default(now())
+  createdAt           DateTime          @default(now())
+  @@index([ownerId])
+  @@index([systemId])
+}
+
+model Building {
+  id        String   @id @default(cuid())
+  planetId  String
+  type      String
+  level     Int      @default(1)
+  planet    Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([planetId, type])
+}
+
+model ConstructionJob {
+  id           String   @id @default(cuid())
+  planetId     String
+  buildingType String
+  targetLevel  Int
+  startedAt    DateTime @default(now())
+  completesAt  DateTime
+  status       String   @default("building")
+  planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@index([planetId, status, completesAt])
+}
