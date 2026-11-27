@@ -3,14 +3,14 @@ import express from "express";
 import cors from "cors";
 import { z } from "zod";
 import { prisma } from "./db.js";
-import { buildingDefinitions, settlePlanetEconomy } from "./economy.js";
+import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, game: "Imperio Galáctico", version: "0.4.0" });
+  res.json({ ok: true, game: "Imperio Galáctico", version: "0.5.0" });
 });
 
 app.get("/", (_req, res) => {
@@ -24,7 +24,7 @@ input,button{padding:11px;border-radius:8px;border:1px solid #405276;margin:5px 
 button{background:#536dfe;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:#aab8d5}
 </style></head><body>
-<h1>🚀 Imperio Galáctico</h1><p>Prototipo de prueba 0.4.0</p>
+<h1>🚀 Imperio Galáctico</h1><p>Prototipo de prueba 0.5.0 · Economía y construcción</p>
 <div class="card"><h2>Estado del servidor</h2><button onclick="health()">Comprobar conexión</button><pre id="health">Sin comprobar</pre></div>
 <div class="card"><h2>Crear comandante de prueba</h2><input id="name" placeholder="Nombre del comandante" maxlength="24"><button onclick="createPlayer()">Crear jugador</button><pre id="player">Todavía no hay jugador creado</pre></div>
 <div class="card"><h2>Generar galaxia de prueba</h2><button onclick="generate()">Generar 2 sectores</button><pre id="galaxy">Todavía no se generó la galaxia</pre></div>
@@ -116,50 +116,85 @@ app.get("/api/planets/:planetId/economy", async (req, res) => {
 app.post("/api/planets/:planetId/buildings", async (req, res) => {
   const parsed = z.object({ buildingType: z.string().min(3).max(40) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Tipo de edificio inválido." });
-  const definition = buildingDefinitions[parsed.data.buildingType];
+  const type = parsed.data.buildingType;
+  const definition = buildingDefinitions[type];
   if (!definition) return res.status(400).json({ error: "Ese edificio no está disponible." });
 
   try {
     const job = await prisma.$transaction(async tx => {
       const planet = await settlePlanetEconomy(tx, req.params.planetId);
       if (!planet) throw new Error("PLANET_NOT_FOUND");
-      const alreadyBuilt = await tx.building.findUnique({
-        where: { planetId_type: { planetId: planet.id, type: parsed.data.buildingType } }
+
+      const current = await tx.building.findUnique({
+        where: { planetId_type: { planetId: planet.id, type } }
       });
-      if (alreadyBuilt) throw new Error("BUILDING_EXISTS");
+      const queued = await tx.constructionJob.findFirst({
+        where: { planetId: planet.id, buildingType: type, status: "building" }
+      });
+      if (queued) throw new Error("SAME_BUILDING_QUEUED");
+
+      const targetLevel = (current?.level ?? 0) + 1;
+      if (targetLevel > 20) throw new Error("LEVEL_LIMIT");
       const activeJobs = await tx.constructionJob.count({ where: { planetId: planet.id, status: "building" } });
-      if (activeJobs >= 1) throw new Error("QUEUE_FULL");
-      if (planet.iron < definition.cost.iron || planet.titanium < definition.cost.titanium || planet.crystal < definition.cost.crystal) {
+      if (activeJobs >= 2) throw new Error("QUEUE_FULL");
+
+      const cost = costForLevel(type, targetLevel)!;
+      if (planet.iron < cost.iron || planet.titanium < cost.titanium || planet.crystal < cost.crystal) {
         throw new Error("INSUFFICIENT_RESOURCES");
       }
       await tx.planet.update({
         where: { id: planet.id },
         data: {
-          iron: { decrement: definition.cost.iron },
-          titanium: { decrement: definition.cost.titanium },
-          crystal: { decrement: definition.cost.crystal }
+          iron: { decrement: cost.iron },
+          titanium: { decrement: cost.titanium },
+          crystal: { decrement: cost.crystal }
         }
       });
       const now = new Date();
       return tx.constructionJob.create({
         data: {
-          planetId: planet.id, buildingType: parsed.data.buildingType, targetLevel: 1,
-          startedAt: now, completesAt: new Date(now.getTime() + definition.durationSeconds * 1000),
+          planetId: planet.id, buildingType: type, targetLevel,
+          startedAt: now, completesAt: new Date(now.getTime() + durationForLevel(type, targetLevel) * 1000),
           status: "building"
         }
       });
-    });
+    }, { isolationLevel: "Serializable", timeout: 15000 });
     return res.status(201).json(serialize(job));
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     const errors: Record<string, string> = {
       PLANET_NOT_FOUND: "Planeta no encontrado.",
-      BUILDING_EXISTS: "Este edificio ya está construido en el planeta.",
-      QUEUE_FULL: "La cola de construcción está ocupada.",
-      INSUFFICIENT_RESOURCES: "No hay recursos suficientes."
+      SAME_BUILDING_QUEUED: "Ya hay una mejora de este edificio en curso.",
+      LEVEL_LIMIT: "El edificio alcanzó el nivel máximo de prueba (20).",
+      QUEUE_FULL: "La cola admite hasta 2 construcciones simultáneas.",
+      INSUFFICIENT_RESOURCES: "No hay recursos suficientes para ese nivel."
     };
-    return res.status(code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción." });
+    return res.status(code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción. Si persiste, revisá los logs de Railway." });
   }
+});
+
+app.get("/api/planets/:planetId/summary", async (req, res) => {
+  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
+  if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
+  const capacity = storageCapacityFor(planet.buildings);
+  res.json(serialize({
+    id: planet.id, name: planet.name, population: planet.population, workers: planet.workers,
+    resources: {
+      iron: planet.iron, titanium: planet.titanium, uranium: planet.uranium,
+      crystal: planet.crystal, fuel: planet.fuel, food: planet.food,
+      credits: planet.credits, energy: planet.energy
+    },
+    storage: { standardCapacity: capacity, energyCapacity: capacity * 2n },
+    buildings: planet.buildings,
+    constructionJobs: planet.constructionJobs
+  }));
+});
+
+app.get("/api/buildings", (_req, res) => {
+  res.json(Object.entries(buildingDefinitions).map(([type, definition]) => ({
+    type, baseCost: serialize(definition.cost), baseDurationSeconds: definition.durationSeconds,
+    hourlyProduction: definition.production
+  })));
 });
 
 function serialize(value: unknown): unknown {
