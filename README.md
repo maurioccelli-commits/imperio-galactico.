@@ -1,8 +1,12 @@
-# Imperio Galáctico — versión 0.5.0
+# Imperio Galáctico — versión 0.6.0
 
 Prototipo backend para probar economía planetaria y construcción. Conserva el esquema de PostgreSQL de la versión 0.4.0 para que puedas actualizar el código sin borrar el comandante ni los sectores que ya creaste.
 
 ## Novedades
+- Búsqueda de comandantes por nombre exacto, sin distinguir mayúsculas/minúsculas.
+- La página pública muestra el ID interno, el planeta principal y su resumen económico al buscar un comandante.
+- No crea comandantes duplicados al realizar una búsqueda.
+
 - Producción pasiva calculada al consultar la economía del planeta.
 - La producción offline se limita a 24 horas por liquidación.
 - Almacén base de 20.000 unidades; cada nivel de almacén suma 10.000. Energía tiene el doble de capacidad.
@@ -17,12 +21,13 @@ Prototipo backend para probar economía planetaria y construcción. Conserva el 
 2. Reemplazá los archivos de tu repositorio GitHub por los de esta versión. No borres el proyecto Railway ni la base PostgreSQL.
 3. Hacé commit y push a la rama conectada a Railway.
 4. Railway debería iniciar un nuevo despliegue automáticamente.
-5. Revisá los logs y luego abrí `/health`. Debe mostrar `version: 0.5.0`.
+5. Revisá los logs y luego abrí `/health`. Debe mostrar `version: 0.6.0`.
 
 **No borres la base de datos ni vuelvas a crear el proyecto.** Esta versión no cambia el esquema Prisma.
 
 ## Endpoints principales
 - `GET /health`
+- `GET /api/players/search?commanderName=Aetheriusar`
 - `GET /api/players/:id`
 - `GET /api/galaxy/sectors`
 - `GET /api/planets/:planetId/economy`
