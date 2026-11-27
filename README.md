@@ -1,54 +1,43 @@
-# Imperio Galáctico 0.4.0 — paquete de prueba GitHub + Railway
+# Imperio Galáctico — versión 0.5.0
 
-Este paquete contiene un prototipo inicial ejecutable del backend y una página web sencilla para probarlo.
+Prototipo backend para probar economía planetaria y construcción. Conserva el esquema de PostgreSQL de la versión 0.4.0 para que puedas actualizar el código sin borrar el comandante ni los sectores que ya creaste.
 
-## 1. Subir a GitHub
-1. Descargá y descomprimí `imperio_galactico_github_railway_v0_4.zip`.
-2. Creá un repositorio vacío en GitHub, por ejemplo `imperio-galactico`.
-3. Subí **el contenido de la carpeta** a la raíz del repositorio (no la carpeta ZIP).
-4. Confirmá que `.env` no se suba. El archivo `.gitignore` ya lo excluye.
+## Novedades
+- Producción pasiva calculada al consultar la economía del planeta.
+- La producción offline se limita a 24 horas por liquidación.
+- Almacén base de 20.000 unidades; cada nivel de almacén suma 10.000. Energía tiene el doble de capacidad.
+- Construcción y mejora de edificios hasta nivel 20 (valores de prueba).
+- Costos y tiempos aumentan por nivel.
+- Hasta dos construcciones simultáneas.
+- Transacciones serializables para reducir el riesgo de gastar recursos dos veces.
+- Nuevas consultas de resumen planetario y catálogo de edificios.
 
-## 2. Desplegar en Railway
-1. En Railway, creá un proyecto nuevo desde tu repositorio GitHub.
-2. Agregá un servicio **PostgreSQL** dentro del mismo proyecto.
-3. En el servicio de la aplicación, agregá la variable `DATABASE_URL` como referencia a la variable `DATABASE_URL` del servicio PostgreSQL. Railway permite seleccionar la referencia desde el panel de variables.
-4. Railway detectará `railway.toml`. El build instala dependencias y compila; el inicio aplica el esquema Prisma y levanta el servidor.
-5. Generá un dominio público para el servicio de la aplicación.
-6. Abrí el dominio: aparecerá la página de prueba. El endpoint `/health` debe devolver `ok: true`.
+## Actualizar una instalación existente
+1. Descargá y descomprimí este ZIP.
+2. Reemplazá los archivos de tu repositorio GitHub por los de esta versión. No borres el proyecto Railway ni la base PostgreSQL.
+3. Hacé commit y push a la rama conectada a Railway.
+4. Railway debería iniciar un nuevo despliegue automáticamente.
+5. Revisá los logs y luego abrí `/health`. Debe mostrar `version: 0.5.0`.
 
-Variables:
-- `DATABASE_URL`: obligatoria; usar la referencia interna del PostgreSQL de Railway.
-- `PORT`: Railway la asigna automáticamente; localmente usa 3000.
-- `NODE_ENV`: Railway puede configurarla como `production`.
+**No borres la base de datos ni vuelvas a crear el proyecto.** Esta versión no cambia el esquema Prisma.
 
-## 3. Probar localmente (opcional)
-Requiere Node.js 20+ y PostgreSQL.
-1. Copiá `.env.example` como `.env`.
-2. Configurá `DATABASE_URL` para tu PostgreSQL local.
-3. Ejecutá `npm install`.
-4. Ejecutá `npm run db:generate`.
-5. Ejecutá `npm run db:push`.
-6. Ejecutá `npm run dev`.
-7. Abrí `http://localhost:3000`.
+## Endpoints principales
+- `GET /health`
+- `GET /api/players/:id`
+- `GET /api/galaxy/sectors`
+- `GET /api/planets/:planetId/economy`
+- `GET /api/planets/:planetId/summary`
+- `GET /api/buildings`
+- `POST /api/planets/:planetId/buildings` con JSON `{"buildingType":"iron_mine"}`
 
-## 4. Qué se puede probar
-- Página inicial en `/`.
-- Estado del servidor en `/health`.
-- Crear un comandante de prueba desde la página.
-- Asignación de su planeta principal y recursos iniciales.
-- Generación idempotente de 2 sectores de prueba (3 sistemas y 5 planetas por sector).
-- Consultar jugador: `GET /api/players/:id`.
-- Consultar galaxia: `GET /api/galaxy/sectors`.
-- Consultar economía: `GET /api/planets/:planetId/economy`.
-- Iniciar construcción: `POST /api/planets/:planetId/buildings` con JSON `{"buildingType":"iron_mine"}`.
+Los endpoints de desarrollo existentes (`/api/dev/*`) se conservan para pruebas.
 
-## 5. Límites importantes de esta versión
-- Es un prototipo de prueba, no el juego completo.
-- Las rutas `/api/dev/*` están abiertas y no deben compartirse como servicio público de producción.
-- Todavía no está conectada la autenticación de Telegram Mini App.
-- La economía y los tiempos son valores iniciales de prueba.
-- El esquema se aplica con `prisma db push` para facilitar el primer prototipo. Antes de un lanzamiento real hay que pasar a migraciones Prisma versionadas, respaldos y un proceso de despliegue controlado.
-- La producción offline se liquida al consultar la economía del planeta; todavía falta un trabajador programado global que procese todos los planetas.
-- No se han implementado todavía combate, viajes, investigación, alianzas, mercado ni pagos Stars.
+## Requisitos
+- Node.js 20+
+- PostgreSQL
+- Variable `DATABASE_URL`
 
-No incluyas tokens, contraseñas ni archivos `.env` en GitHub.
+## Seguridad y estado
+Este paquete sigue siendo un prototipo. Las rutas `/api/dev/*` y las rutas de juego todavía no tienen autenticación real de Telegram ni autorización completa por propietario. No lo publiques como juego abierto ni introduzcas secretos o datos personales. Antes de abrirlo al público hay que implementar autenticación Telegram, permisos, rate limiting, migraciones versionadas, pruebas automatizadas y monitoreo.
+
+La liquidación de producción ocurre al consultar el planeta; todavía no existe un procesador global programado para todos los planetas.
