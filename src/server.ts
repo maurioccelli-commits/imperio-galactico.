@@ -10,7 +10,7 @@ app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, game: "Imperio Galáctico", version: "0.5.0" });
+  res.json({ ok: true, game: "Imperio Galáctico", version: "0.6.0" });
 });
 
 app.get("/", (_req, res) => {
@@ -24,13 +24,15 @@ input,button{padding:11px;border-radius:8px;border:1px solid #405276;margin:5px 
 button{background:#536dfe;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:#aab8d5}
 </style></head><body>
-<h1>🚀 Imperio Galáctico</h1><p>Prototipo de prueba 0.5.0 · Economía y construcción</p>
+<h1>🚀 Imperio Galáctico</h1><p>Prototipo de prueba 0.6.0 · Búsqueda de comandante y economía</p>
 <div class="card"><h2>Estado del servidor</h2><button onclick="health()">Comprobar conexión</button><pre id="health">Sin comprobar</pre></div>
+<div class="card"><h2>Buscar comandante</h2><input id="searchName" placeholder="Ej.: Aetheriusar" maxlength="24"><button onclick="searchPlayer()">Buscar comandante</button><pre id="searchResult">Ingresá el nombre para consultar su planeta.</pre></div>
 <div class="card"><h2>Crear comandante de prueba</h2><input id="name" placeholder="Nombre del comandante" maxlength="24"><button onclick="createPlayer()">Crear jugador</button><pre id="player">Todavía no hay jugador creado</pre></div>
 <div class="card"><h2>Generar galaxia de prueba</h2><button onclick="generate()">Generar 2 sectores</button><pre id="galaxy">Todavía no se generó la galaxia</pre></div>
 <div class="card"><small>Prototipo de desarrollo. No introducir datos personales ni usarlo como juego público. Las rutas de prueba no tienen autenticación.</small></div>
 <script>
 async function health(){const r=await fetch('/health');document.querySelector('#health').textContent=JSON.stringify(await r.json(),null,2)}
+async function searchPlayer(){const commanderName=document.querySelector('#searchName').value.trim();const out=document.querySelector('#searchResult');if(!commanderName){out.textContent='Escribí el nombre del comandante.';return}out.textContent='Buscando...';const r=await fetch('/api/players/search?commanderName='+encodeURIComponent(commanderName));const data=await r.json();if(!r.ok){out.textContent=JSON.stringify(data,null,2);return}if(!data.matches?.length){out.textContent='No se encontró ese comandante.';return}let text='';for(const player of data.matches){text+='Comandante: '+player.commanderName+'\\nID: '+player.id+'\\nPlaneta principal: '+(player.mainPlanet?.name??'No asignado')+'\\nID del planeta: '+(player.mainPlanet?.id??'—')+'\\n';if(player.mainPlanet?.id){const sr=await fetch('/api/planets/'+encodeURIComponent(player.mainPlanet.id)+'/summary');const summary=await sr.json();text+='\\nRESUMEN DEL PLANETA\\n'+JSON.stringify(summary,null,2)+'\\n'}text+='\\n--------------------\\n'}out.textContent=text} 
 async function createPlayer(){const commanderName=document.querySelector('#name').value;const r=await fetch('/api/dev/players',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({commanderName})});document.querySelector('#player').textContent=JSON.stringify(await r.json(),null,2)}
 async function generate(){const r=await fetch('/api/dev/galaxy/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sectorCount:2})});document.querySelector('#galaxy').textContent=JSON.stringify(await r.json(),null,2)}
 </script></body></html>`);
@@ -57,6 +59,22 @@ app.post("/api/dev/players", async (req, res) => {
     return res.status(201).json(serialize(player));
   } catch {
     return res.status(500).json({ error: "No se pudo crear el jugador. Revisá la conexión con PostgreSQL." });
+  }
+});
+
+app.get("/api/players/search", async (req, res) => {
+  const parsed = z.string().trim().min(3).max(24).safeParse(req.query.commanderName);
+  if (!parsed.success) return res.status(400).json({ error: "Ingresá un nombre de comandante de entre 3 y 24 caracteres." });
+  try {
+    const matches = await prisma.player.findMany({
+      where: { commanderName: { equals: parsed.data, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+      take: 10,
+      include: { mainPlanet: { select: { id: true, name: true, isMainPlanet: true } } }
+    });
+    return res.json({ matches: serialize(matches), count: matches.length });
+  } catch {
+    return res.status(500).json({ error: "No se pudo buscar el comandante. Revisá los logs de Railway." });
   }
 });
 
