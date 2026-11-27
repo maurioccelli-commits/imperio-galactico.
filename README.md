@@ -1,4 +1,4 @@
-# Imperio Galáctico — versión 0.6.0
+# Imperio Galáctico — versión 0.7.0
 
 Prototipo backend para probar economía planetaria y construcción. Conserva el esquema de PostgreSQL de la versión 0.4.0 para que puedas actualizar el código sin borrar el comandante ni los sectores que ya creaste.
 
@@ -21,7 +21,7 @@ Prototipo backend para probar economía planetaria y construcción. Conserva el 
 2. Reemplazá los archivos de tu repositorio GitHub por los de esta versión. No borres el proyecto Railway ni la base PostgreSQL.
 3. Hacé commit y push a la rama conectada a Railway.
 4. Railway debería iniciar un nuevo despliegue automáticamente.
-5. Revisá los logs y luego abrí `/health`. Debe mostrar `version: 0.6.0`.
+5. Revisá los logs y luego abrí `/health`. Debe mostrar `version: 0.7.0`.
 
 **No borres la base de datos ni vuelvas a crear el proyecto.** Esta versión no cambia el esquema Prisma.
 
@@ -46,3 +46,16 @@ Los endpoints de desarrollo existentes (`/api/dev/*`) se conservan para pruebas.
 Este paquete sigue siendo un prototipo. Las rutas `/api/dev/*` y las rutas de juego todavía no tienen autenticación real de Telegram ni autorización completa por propietario. No lo publiques como juego abierto ni introduzcas secretos o datos personales. Antes de abrirlo al público hay que implementar autenticación Telegram, permisos, rate limiting, migraciones versionadas, pruebas automatizadas y monitoreo.
 
 La liquidación de producción ocurre al consultar el planeta; todavía no existe un procesador global programado para todos los planetas.
+
+
+## Novedades de la versión 0.7.0
+- Panel web de comandante y planeta principal.
+- Búsqueda por nombre y visualización de recursos, población, edificios y cola de construcción.
+- Botones para iniciar construcciones y mejoras desde la página pública.
+- La capital mantiene su relación protegida mediante `mainOwnerId`. `ownerId` se reserva para propiedad/conquista ordinaria y puede permanecer `null` en la capital; no es un error ni debe modificarse manualmente.
+- No requiere cambios en el esquema Prisma ni borrar datos existentes.
+
+## Actualización
+Subí estos archivos al repositorio GitHub conectado a Railway. Conservá el servicio PostgreSQL y sus datos. Tras el despliegue, abrí la URL pública, buscá `Aetheriusar` y usá el panel del planeta.
+
+**Seguridad de prototipo:** las rutas `/api/dev/*` siguen siendo herramientas sin autenticación. No compartas el enlace como juego público ni introduzcas información sensible. Antes de abrir el juego a jugadores reales habrá que implementar autenticación Telegram y autorización por propietario.
