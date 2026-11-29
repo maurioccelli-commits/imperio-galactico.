@@ -81,3 +81,13 @@ No desplegar esta rama en producción todavía. Las rutas de juego y desarrollo 
 - `TELEGRAM_MINI_APP_URL`: URL HTTPS pública de la Mini App cuando esté publicada.
 
 El webhook responde a `/start` y `/help`. Cuando exista una URL HTTPS de Mini App, el bot mostrará un botón para abrirla. La ruta del webhook es `/api/telegram/webhook`; todavía hay que registrar esa URL en Telegram mediante `setWebhook`. No se registra automáticamente ni se debe desplegar hasta completar el resto de controles de acceso.
+
+### Acceso y protección implementados en esta rama
+
+- Todas las rutas de juego bajo `/api` requieren un `initData` firmado y vigente de Telegram y un comandante ya vinculado.
+- Las consultas de comandante se limitan al jugador autenticado.
+- Los endpoints de planeta comprueban `ownerId` o `mainOwnerId` antes de mostrar economía o iniciar construcciones.
+- Las herramientas `/api/dev/*` quedan deshabilitadas.
+- El mapa galáctico solo expone campos públicos básicos de los planetas.
+
+La pantalla principal ahora funciona como Mini App y debe abrirse dentro de Telegram. Si la cuenta no está vinculada, informa el estado sin crear un comandante nuevo. La vinculación segura de cuentas heredadas continúa pendiente; por ese motivo, esta rama no se debe desplegar como versión jugable hasta terminar y verificar el reclamo de cuenta.
