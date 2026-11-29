@@ -67,6 +67,7 @@ function updateConstructionCountdowns(){
   const label=el.querySelector('[data-job-countdown]');
   if(label)label.textContent=now>=end?'Finalizando…':remaining(end-now)+' restantes';
  });
+ updateResearchCountdown();
 }
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
 async function refresh(){
