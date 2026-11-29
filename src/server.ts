@@ -63,7 +63,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section class="panel"><div class="map-subhead"><h3>Astillero</h3><span class="muted">Construcción de naves</span></div><div id="shipyard-status" class="muted">Consultando flotas…</div><div class="ship-grid" id="ship-grid"></div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>Unidades estacionadas</h3><span class="muted">Distribución por planeta</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🚀 Traslado de flotas</h3><span class="muted">Mover unidades entre planetas propios</span></div><div class="fleet-controls"><label>Origen<select id="move-origin"></select></label><label>Destino<select id="move-target"></select></label><label>Tipo de nave<select id="move-type"></select></label><label>Cantidad<input id="move-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-movement">Enviar flota</button></div><div id="move-status" class="notice">Prepará un traslado entre tus planetas.</div></section>
-<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div><div class="fleet-controls" style="margin-top:12px"><label>Contacto objetivo<select id="intercept-contact"><option value="">Seleccioná un convoy detectado</option></select></label><label>Planeta de salida<select id="intercept-origin"></select></label><label>Cazas interceptores<input id="intercept-fighter" type="number" min="0" max="100" value="0"></label><label>Corbetas<input id="intercept-corvette" type="number" min="0" max="100" value="0"></label><label>Fragatas<input id="intercept-frigate" type="number" min="0" max="100" value="0"></label><label>Cruceros<input id="intercept-cruiser" type="number" min="0" max="100" value="0"></label><button class="action" id="preview-interception">Calcular alcance y tiempo</button><button class="action" id="launch-interception" disabled>Despachar intercepción</button></div><div id="intercept-preview" class="notice">Elegí un contacto y una flota militar. Esta comprobación no envía naves ni consume recursos.</div></section>
+<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🌀 Rutas hiperespaciales</h3><span class="muted">Construí atajos entre sistemas descubiertos</span></div><p class="map-note">Una ruta imperial reduce un 55% la distancia efectiva y el combustible de los viajes directos entre esos dos sistemas. Cada ruta cuesta 2.000 créditos, 1.000 de combustible y 500 de cristal, descontados del primer planeta propio del sistema de origen.</p><div class="fleet-controls"><label>Sistema de origen<select id="route-from"></select></label><label>Sistema descubierto de destino<select id="route-to"></select></label><button class="action" id="build-hyperlane">Establecer ruta</button></div><div id="hyperlane-status" class="notice">Consultando sistemas y rutas imperiales…</div><div id="hyperlane-list" class="jobs"></div></section><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div><div class="fleet-controls" style="margin-top:12px"><label>Contacto objetivo<select id="intercept-contact"><option value="">Seleccioná un convoy detectado</option></select></label><label>Planeta de salida<select id="intercept-origin"></select></label><label>Cazas interceptores<input id="intercept-fighter" type="number" min="0" max="100" value="0"></label><label>Corbetas<input id="intercept-corvette" type="number" min="0" max="100" value="0"></label><label>Fragatas<input id="intercept-frigate" type="number" min="0" max="100" value="0"></label><label>Cruceros<input id="intercept-cruiser" type="number" min="0" max="100" value="0"></label><button class="action" id="preview-interception">Calcular alcance y tiempo</button><button class="action" id="launch-interception" disabled>Despachar intercepción</button></div><div id="intercept-preview" class="notice">Elegí un contacto y una flota militar. Esta comprobación no envía naves ni consume recursos.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🪐 Nueva colonia</h3><span class="muted">Fundar un asentamiento en un mundo descubierto</span></div><div class="fleet-controls"><label>Planeta de origen<select id="colony-origin"></select></label><label>Mundo objetivo<select id="colony-target"></select></label><label>Colonizadoras<input id="colony-count" type="number" min="1" max="5" value="1"></label><label>Cazas de escolta<input id="colony-fighters" type="number" min="0" value="0"></label><label>Corbetas de escolta<input id="colony-corvettes" type="number" min="0" value="0"></label><label>Fragatas de escolta<input id="colony-frigates" type="number" min="0" value="0"></label><label>Cruceros de escolta<input id="colony-cruisers" type="number" min="0" value="0"></label><button class="action" id="launch-colonization">Enviar convoy colonizador</button></div><div id="colony-status" class="notice">Descubrí primero un sistema con mundos habitables.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-system"><option value="">Seleccioná un sistema</option></select></label><label>Planeta objetivo<select id="explore-target" disabled><option value="">Primero seleccioná un sistema</option></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>⚔️ Informes de combate</h3><span class="muted">Intercepciones resueltas</span></div><div id="fleet-battles" class="jobs"><div class="muted">Consultando informes…</div></div></section>
@@ -133,9 +133,30 @@ async function loadFleet(){
  try{
   const [ships,missions,movements,contacts,battles]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/contacts"),api("/api/galaxy/battles")]);
   const galaxy=await api("/api/galaxy/sectors");
-  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderFleetContacts(contacts.contacts||[]);renderBattleReports(battles.battles||[]);renderExplorationControls();renderMovementControls(missions);
+  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderFleetContacts(contacts.contacts||[]);renderBattleReports(battles.battles||[]);renderExplorationControls();renderMovementControls(missions);await loadHyperlanes();
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
 }
+
+async function loadHyperlanes(){
+ const status=document.getElementById("hyperlane-status"),list=document.getElementById("hyperlane-list");
+ try{
+  const data=await api("/api/galaxy/routes"),from=document.getElementById("route-from"),to=document.getElementById("route-to");
+  const options=(data.ownedSystems||[]).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(s.sectorName)+'</option>').join("");
+  const targets=(data.discoveredSystems||[]).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(s.sectorName)+'</option>').join("");
+  const oldFrom=from.value,oldTo=to.value;from.innerHTML=options||'<option value="">Sin sistemas propios</option>';to.innerHTML=targets||'<option value="">Sin sistemas descubiertos</option>';
+  if((data.ownedSystems||[]).some(s=>s.id===oldFrom))from.value=oldFrom;if((data.discoveredSystems||[]).some(s=>s.id===oldTo))to.value=oldTo;
+  list.innerHTML=(data.routes||[]).length?data.routes.map(r=>'<article class="job-card"><b>🌀 '+esc(r.fromSystem.name)+' ↔ '+esc(r.toSystem.name)+'</b><small> Distancia original: '+Number(r.distance).toFixed(1)+' · Atajo imperial activo</small></article>').join(""):'<div class="empty">Todavía no estableciste rutas hiperespaciales.</div>';
+  status.textContent=(data.ownedSystems||[]).length+' sistemas con mundos propios · '+(data.discoveredSystems||[]).length+' sistemas descubiertos.';
+  document.getElementById("build-hyperlane").disabled=!(data.ownedSystems||[]).length||!(data.discoveredSystems||[]).length;
+ }catch(e){status.textContent=e.message}
+}
+document.getElementById("build-hyperlane")?.addEventListener("click",async()=>{
+ const button=document.getElementById("build-hyperlane"),status=document.getElementById("hyperlane-status");
+ button.disabled=true;status.textContent="Estableciendo ruta…";
+ try{const result=await api("/api/galaxy/routes",{method:"POST",body:JSON.stringify({fromSystemId:document.getElementById("route-from").value,toSystemId:document.getElementById("route-to").value})});status.textContent="Ruta establecida: "+result.route.fromSystem.name+" ↔ "+result.route.toSystem.name+". Se descontaron los recursos indicados.";await loadHyperlanes();await loadFleet()}
+ catch(e){status.textContent=e.message;button.disabled=false}
+});
+
 function renderBattleReports(battles){
  const root=document.getElementById("fleet-battles");if(!root)return;
  root.innerHTML=battles.length?battles.map(b=>{
@@ -515,7 +536,7 @@ async function settleFleetMissions(playerId: string) {
    await prisma.$transaction(async tx=>{
     const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
     if(!current || current.status!=="outbound" || current.arrivesAt>now)return;
-    if(current.targetPlanetId)await tx.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:current.targetPlanetId}},create:{playerId,planetId:current.targetPlanetId},update:{}});
+    if(current.targetPlanetId){await tx.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:current.targetPlanetId}},create:{playerId,planetId:current.targetPlanetId},update:{}});await tx.systemDiscovery.upsert({where:{playerId_systemId:{playerId,systemId:current.targetSystemId}},create:{playerId,systemId:current.targetSystemId},update:{}});}
     await tx.fleetMission.update({where:{id:current.id},data:{status:"returning",discoveredAt:now,returnsAt:new Date(now.getTime()+current.travelSeconds*1000)}});
    });
   } else if(mission.status==="returning" && mission.returnsAt && mission.returnsAt<=now){
@@ -678,7 +699,7 @@ async function ensurePirateFleetContact(playerId:string) {
  await prisma.fleetMovement.updateMany({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound"},data:{status:"completed"}});
  const origin=await prisma.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
  if(!origin?.system)return;
- const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+ const straightDistance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:target.system.id},{fromSystemId:target.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
  const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
  await prisma.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
 }
@@ -718,7 +739,7 @@ app.post("/api/galaxy/interceptions/preview",async(req:AuthenticatedRequest,res)
   if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
   if(!origin?.system)throw new Error("ORIGIN_INVALID");
   for(const [type,qty] of selected){const available=ships.find(s=>s.shipType===type)?.quantity??0;if(available<qty)throw new Error("SHIPS_REQUIRED");}
-  const distance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));
+  const straightDistance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));const lane=await prisma.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:contact.targetPlanet.system.id},{fromSystemId:contact.targetPlanet.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
   const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
   const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
   const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
@@ -749,7 +770,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
    if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
    if(!origin?.system)throw new Error("ORIGIN_INVALID");
    for(const [type,qty] of selected)if((ships.find(s=>s.shipType===type)?.quantity??0)<qty)throw new Error("SHIPS_REQUIRED");
-   const distance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));
+   const straightDistance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:contact.targetPlanet.system.id},{fromSystemId:contact.targetPlanet.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
    const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
    const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
@@ -766,6 +787,53 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
   const code=error instanceof Error?error.message:"";
   const messages:Record<string,string>={CONTACT_EXPIRED:"El convoy ya no está disponible; actualizá los contactos.",ORIGIN_INVALID:"El planeta de salida no pertenece a tu imperio o no está situado en el mapa.",SHIPS_REQUIRED:"No tenés suficientes naves militares en el origen.",FUEL_REQUIRED:"No hay combustible suficiente para ida y regreso.",TOO_LATE:"El convoy ya está demasiado cerca de su destino para alcanzarlo."};
   return res.status(400).json({error:messages[code]??"No se pudo despachar la intercepción."});
+ }
+});
+
+
+app.get("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const [owned,discovered,planetDiscoveries,routes]=await Promise.all([
+  prisma.planet.findMany({where:{OR:[{ownerId:req.playerId},{mainOwnerId:req.playerId}],systemId:{not:null}},select:{system:{include:{sector:true}}}}),
+  prisma.systemDiscovery.findMany({where:{playerId:req.playerId},include:{system:{include:{sector:true}}}}),
+  prisma.planetDiscovery.findMany({where:{playerId:req.playerId},include:{planet:{include:{system:{include:{sector:true}}}}}}),
+  prisma.hyperlaneRoute.findMany({where:{playerId:req.playerId},include:{fromSystem:{include:{sector:true}},toSystem:{include:{sector:true}}},orderBy:{createdAt:"desc"}})
+ ]);
+ const ownMap=new Map(owned.filter(x=>x.system).map(x=>[x.system!.id,{id:x.system!.id,name:x.system!.name,sectorName:x.system!.sector.name}]));
+ const discoveredMap=new Map<string,{id:string;name:string;sectorName:string}>();
+ for(const item of discovered)discoveredMap.set(item.system.id,{id:item.system.id,name:item.system.name,sectorName:item.system.sector.name});
+ for(const item of planetDiscoveries)if(item.planet.system)discoveredMap.set(item.planet.system.id,{id:item.planet.system.id,name:item.planet.system.name,sectorName:item.planet.system.sector.name});
+ return res.json(serialize({ownedSystems:[...ownMap.values()],discoveredSystems:[...discoveredMap.values()],routes}));
+});
+app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({fromSystemId:z.string().min(1),toSystemId:z.string().min(1)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Elegí los dos sistemas para establecer la ruta."});
+ try{
+  const route=await prisma.$transaction(async tx=>{
+   if(parsed.data.fromSystemId===parsed.data.toSystemId)throw new Error("SAME_SYSTEM");
+   const [origin,discovered,existing,from,to]=await Promise.all([
+    tx.planet.findFirst({where:{systemId:parsed.data.fromSystemId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},orderBy:{credits:"desc"}}),
+    tx.systemDiscovery.findUnique({where:{playerId_systemId:{playerId:req.playerId!,systemId:parsed.data.toSystemId}}}),
+    tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:parsed.data.fromSystemId,toSystemId:parsed.data.toSystemId},{fromSystemId:parsed.data.toSystemId,toSystemId:parsed.data.fromSystemId}]}}),
+    tx.starSystem.findUnique({where:{id:parsed.data.fromSystemId},include:{sector:true}}),
+    tx.starSystem.findUnique({where:{id:parsed.data.toSystemId},include:{sector:true}})
+   ]);
+   const planetDiscovery=discovered?null:await tx.planetDiscovery.findFirst({where:{playerId:req.playerId!,planet:{systemId:parsed.data.toSystemId}}});
+   if(!origin)throw new Error("ORIGIN_NOT_OWNED");
+   if(!discovered&&!planetDiscovery)throw new Error("TARGET_NOT_DISCOVERED");
+   if(existing)throw new Error("ROUTE_EXISTS");
+   if(!from||!to)throw new Error("SYSTEM_MISSING");
+   if(origin.credits<2000n||origin.fuel<1000n||origin.crystal<500n)throw new Error("RESOURCES");
+   const distance=Math.max(1,Math.hypot(from.x-to.x,from.y-to.y));
+   await tx.planet.update({where:{id:origin.id},data:{credits:{decrement:2000n},fuel:{decrement:1000n},crystal:{decrement:500n}}});
+   return tx.hyperlaneRoute.create({data:{playerId:req.playerId!,fromSystemId:from.id,toSystemId:to.id,distance},include:{fromSystem:true,toSystem:true}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize({route}));
+ }catch(error){
+  const code=error instanceof Error?error.message:"";
+  const messages:Record<string,string>={SAME_SYSTEM:"Elegí dos sistemas diferentes.",ORIGIN_NOT_OWNED:"El sistema de origen debe contener un planeta propio.",TARGET_NOT_DISCOVERED:"Primero tenés que descubrir el sistema de destino.",ROUTE_EXISTS:"Ya existe una ruta imperial entre esos sistemas.",SYSTEM_MISSING:"No se encontró uno de los sistemas.",RESOURCES:"El planeta de origen necesita 2.000 créditos, 1.000 de combustible y 500 de cristal."};
+  return res.status(400).json({error:messages[code]??"No se pudo establecer la ruta."});
  }
 });
 
@@ -792,7 +860,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
    if(origin.id===target.id)throw new Error("SAME_PLANET");
    if(!origin.system||!target.system)throw new Error("SYSTEM_MISSING");
    if(!ships||ships.quantity<parsed.data.quantity)throw new Error("SHIPS_REQUIRED");
-   const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+   const straightDistance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:target.system.id},{fromSystemId:target.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
    const travelSeconds=Math.max(60,Math.ceil(distance/def.speed*3600));
    const fuel=BigInt(Math.ceil(distance*parsed.data.quantity*1.5));
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
