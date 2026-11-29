@@ -260,7 +260,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
  function init(){
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(stage.clientWidth,stage.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
    scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x050b17,.012);camera=new THREE.PerspectiveCamera(48,stage.clientWidth/stage.clientHeight,.1,1200);camera.position.copy(cameraGoal);
-   scene.add(new THREE.AmbientLight(0x9bbce8,.48));const key=new THREE.PointLight(0xffffff,180,500);key.position.set(0,30,20);scene.add(key);
+   scene.add(new THREE.AmbientLight(0x9bbce8,.78));const key=new THREE.PointLight(0xffffff,180,500);key.position.set(0,30,20);scene.add(key);
    root=new THREE.Group();scene.add(root);raycaster=new THREE.Raycaster();
    const starGeo=new THREE.BufferGeometry(),pos=[];for(let i=0;i<1100;i++){pos.push((Math.random()-.5)*500,(Math.random()-.5)*300,(Math.random()-.5)*500)}starGeo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));const dust=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0x9bcaff,size:.65,transparent:true,opacity:.7}));scene.add(dust);
    stage.addEventListener("pointerdown",down);stage.addEventListener("pointermove",move);stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up);stage.addEventListener("wheel",wheel,{passive:false});zoomIn.addEventListener("click",()=>zoom(.72));zoomOut.addEventListener("click",()=>zoom(1.38));window.addEventListener("resize",resize);
@@ -286,15 +286,15 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
    const mat=new THREE.MeshStandardMaterial({color:type?0xffffff:color,map:type?planetTexture(type):null,roughness:.88,metalness:.02});
    const geometry=new THREE.SphereGeometry(r,detail||28,detail||20);
    if(type&&r>3){
-    const pos=geometry.attributes.position,kind=normalizeType(type),amplitude=kind==="gaseoso"?.012:kind==="helado"?.045:kind==="cristalino"?.055:.085;
+    const pos=geometry.attributes.position,kind=normalizeType(type);
+    // Relieve topográfico sutil: el contorno general debe seguir siendo planetario.
+    const amplitude=kind==="gaseoso"?.002:kind==="helado"?.008:kind==="cristalino"?.012:kind==="volcanico"?.018:.014;
     for(let i=0;i<pos.count;i++){
      const x=pos.getX(i)/r,y=pos.getY(i)/r,z=pos.getZ(i)/r;
-     const broad=Math.sin(x*8.7+y*5.3+z*3.1)*Math.cos(y*9.1-z*4.7)+Math.sin(z*15.2+x*6.4)*.42;
-     const fine=Math.sin(x*31+y*17)*Math.cos(z*27-y*13)*.22;
-     let relief=broad*.55+fine;
-     if(kind==="rocoso"||kind==="volcanico")relief=Math.sign(relief)*Math.pow(Math.abs(relief),.72);
-     const crater=kind==="rocoso"||kind==="volcanico"?Math.max(0,Math.sin(x*19+z*13)*Math.cos(y*21)-.72)*-.65:0;
-     const rr=r*(1+amplitude*(relief+crater));
+     const continental=Math.sin(x*5.1+y*3.7+z*2.9)*Math.cos(y*4.8-z*3.2);
+     const mountains=Math.sin(x*13.2+z*9.4)*Math.cos(y*11.7-z*8.1)*.18;
+     const crater=(kind==="rocoso"||kind==="volcanico")?Math.max(0,Math.sin(x*17+z*11)*Math.cos(y*16)-.78)*-.10:0;
+     const rr=r*(1+amplitude*(continental*.72+mountains+crater));
      pos.setXYZ(i,x*rr,y*rr,z*rr);
     }
     geometry.computeVertexNormals();
