@@ -78,21 +78,12 @@ telegramAuthRouter.post("/claim-legacy", requireTelegram, async (req: Authentica
   if (!attempt || attempt.resetAt <= now) claimAttempts.set(user.id, { count: 1, resetAt: now + CLAIM_WINDOW_MS });
   else attempt.count += 1;
 
-  const configuredHash = process.env.LEGACY_CLAIM_CODE_HASH ?? "";
-  const playerId = process.env.LEGACY_CLAIM_PLAYER_ID ?? "";
-  const expiresAt = Date.parse(process.env.LEGACY_CLAIM_EXPIRES_AT ?? "");
   const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(code) ||
-      !/^[a-f0-9]{64}$/i.test(configuredHash) ||
-      !playerId || !Number.isFinite(expiresAt) || expiresAt <= now) {
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(code)) {
     return res.status(400).json({ error: "El código no es válido o ha vencido." });
   }
 
-  const suppliedHash = createHash("sha256").update(code).digest();
-  const expectedHash = Buffer.from(configuredHash, "hex");
-  if (expectedHash.length !== suppliedHash.length || !timingSafeEqual(suppliedHash, expectedHash)) {
-    return res.status(400).json({ error: "El código no es válido o ha vencido." });
-  }
+  const suppliedHash = createHash("sha256").update(code).digest("hex");
 
   try {
     const alreadyLinked = await prisma.player.findUnique({
@@ -102,8 +93,8 @@ telegramAuthRouter.post("/claim-legacy", requireTelegram, async (req: Authentica
     if (alreadyLinked) return res.status(409).json({ error: "Este Telegram ya está vinculado a un comandante." });
 
     const result = await prisma.player.updateMany({
-      where: { id: playerId, telegramId: null },
-      data: { telegramId: String(user.id) }
+      where: { legacyClaimTokenHash: suppliedHash, legacyClaimExpiresAt: { gt: new Date() }, telegramId: null },
+      data: { telegramId: String(user.id), legacyClaimTokenHash: null, legacyClaimExpiresAt: null }
     });
     if (result.count !== 1) return res.status(409).json({ error: "La cuenta ya fue vinculada o no está disponible." });
 
