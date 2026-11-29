@@ -145,7 +145,9 @@ async function loadHyperlanes(){
   const targets=(data.discoveredSystems||[]).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(s.sectorName)+'</option>').join("");
   const oldFrom=from.value,oldTo=to.value;from.innerHTML=options||'<option value="">Sin sistemas propios</option>';to.innerHTML=targets||'<option value="">Sin sistemas descubiertos</option>';
   if((data.ownedSystems||[]).some(s=>s.id===oldFrom))from.value=oldFrom;if((data.discoveredSystems||[]).some(s=>s.id===oldTo))to.value=oldTo;
-  list.innerHTML=(data.routes||[]).length?data.routes.map(r=>'<article class="job-card"><b>🌀 '+esc(r.fromSystem.name)+' ↔ '+esc(r.toSystem.name)+'</b><small> Distancia original: '+Number(r.distance).toFixed(1)+' · Atajo imperial activo</small></article>').join(""):'<div class="empty">Todavía no estableciste rutas hiperespaciales.</div>';
+  const routeCards=(data.routes||[]).map(r=>'<article class="job-card"><b>🌀 '+esc(r.fromSystem.name)+' ↔ '+esc(r.toSystem.name)+'</b><small> Distancia original: '+Number(r.distance).toFixed(1)+' · Atajo imperial activo</small></article>');
+ const pathCards=(data.networkPaths||[]).map(p=>'<article class="job-card"><b>🧭 '+esc(p.fromName)+' → '+esc(p.toName)+'</b><small>Trayecto: '+p.systems.map(esc).join(' → ')+'</small><small>Distancia hiperespacial: '+Number(p.distance).toFixed(2)+' · '+p.segments+' tramo(s)</small></article>');
+ list.innerHTML=routeCards.concat(pathCards).join("")||'<div class="empty">Todavía no estableciste rutas hiperespaciales. Al conectar sistemas aparecerán aquí los trayectos encadenados disponibles.</div>';
   status.textContent=(data.ownedSystems||[]).length+' sistemas con mundos propios · '+(data.discoveredSystems||[]).length+' sistemas descubiertos.';
   document.getElementById("build-hyperlane").disabled=!(data.ownedSystems||[]).length||!(data.discoveredSystems||[]).length;
  }catch(e){status.textContent=e.message}
@@ -803,7 +805,44 @@ app.get("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
  const discoveredMap=new Map<string,{id:string;name:string;sectorName:string}>();
  for(const item of discovered)discoveredMap.set(item.system.id,{id:item.system.id,name:item.system.name,sectorName:item.system.sector.name});
  for(const item of planetDiscoveries)if(item.planet.system)discoveredMap.set(item.planet.system.id,{id:item.planet.system.id,name:item.planet.system.name,sectorName:item.planet.system.sector.name});
- return res.json(serialize({ownedSystems:[...ownMap.values()],discoveredSystems:[...discoveredMap.values()],routes}));
+ const graph=new Map<string,Array<{to:string;cost:number}>>();
+ for(const route of routes){
+  const cost=route.distance*0.45;
+  if(!graph.has(route.fromSystemId))graph.set(route.fromSystemId,[]);
+  if(!graph.has(route.toSystemId))graph.set(route.toSystemId,[]);
+  graph.get(route.fromSystemId)!.push({to:route.toSystemId,cost});
+  graph.get(route.toSystemId)!.push({to:route.fromSystemId,cost});
+ }
+ const systemNames=new Map<string,string>();
+ for(const [id,system] of ownMap)systemNames.set(id,system.name);
+ for(const [id,system] of discoveredMap)systemNames.set(id,system.name);
+ const networkPaths:Array<{fromSystemId:string;toSystemId:string;fromName:string;toName:string;systems:string[];distance:number;segments:number}>=[];
+ for(const [originId,origin] of ownMap){
+  const distances=new Map<string,number>([[originId,0]]);
+  const previous=new Map<string,string>();
+  const pending=new Set<string>([originId]);
+  while(pending.size){
+   let current:string|undefined;
+   for(const id of pending)if(current===undefined||(distances.get(id)??Infinity)<(distances.get(current)??Infinity))current=id;
+   if(!current)break;
+   pending.delete(current);
+   for(const edge of graph.get(current)??[]){
+    const candidate=(distances.get(current)??Infinity)+edge.cost;
+    if(candidate<(distances.get(edge.to)??Infinity)){
+     distances.set(edge.to,candidate);previous.set(edge.to,current);pending.add(edge.to);
+    }
+   }
+  }
+  for(const [targetId,target] of discoveredMap){
+   const distance=distances.get(targetId);
+   if(distance===undefined||targetId===originId)continue;
+   const path=[targetId];let cursor=targetId;
+   while(cursor!==originId){const parent=previous.get(cursor);if(!parent)break;path.unshift(parent);cursor=parent;}
+   if(path[0]!==originId)continue;
+   networkPaths.push({fromSystemId:originId,toSystemId:targetId,fromName:origin.name,toName:target.name,systems:path.map(id=>systemNames.get(id)??"Sistema desconocido"),distance:Number(distance.toFixed(2)),segments:path.length-1});
+  }
+ }
+ return res.json(serialize({ownedSystems:[...ownMap.values()],discoveredSystems:[...discoveredMap.values()],routes,networkPaths}));
 });
 app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
