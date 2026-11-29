@@ -96,10 +96,7 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
   return tx.planet.findUnique({
     where: { id: planetId },
     include: { buildings: { orderBy: { type: "asc" } },
-      constructionJobs: {
-        where: { status: "building" },
-        orderBy: { startedAt: "asc" }
-      } }
+      constructionJobs: { orderBy: { startedAt: "desc" } } }
   });
 }
 
