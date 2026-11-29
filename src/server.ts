@@ -128,7 +128,7 @@ function renderExplorationControls(){
  const origin=document.getElementById("explore-origin"),target=document.getElementById("explore-target");
  const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
- target.innerHTML=systems.flatMap(s=>(s.planets||[]).map(p=>'<option value="'+p.id+'">'+esc(s.sector?.name||"Sector")+' · '+esc(s.name)+' · '+((planetDiscoveries.some(d=>d.planetId===p.id))?esc(p.name):"Mundo sin identificar")+' (órbita '+p.orbit+')</option>')).join("");
+ const uniqueTargets=new Map();(galaxyData?.sectors||[]).forEach(sector=>(sector.systems||[]).forEach(system=>(system.planets||[]).forEach(p=>{if(!uniqueTargets.has(p.id))uniqueTargets.set(p.id,{sector,system,planet:p})})));target.innerHTML=[...uniqueTargets.values()].map(({sector,system,planet:p})=>'<option value="'+p.id+'">'+esc(sector.name)+' · Sistema '+sector.number+'-'+system.number+' · '+((planetDiscoveries.some(d=>d.planetId===p.id))?esc(p.name):"Mundo sin identificar")+' (órbita '+p.orbit+')</option>').join("");
  const launch=document.getElementById("launch-exploration");
  launch.disabled=!origins.length||!scouts.length||!systems.some(s=>(s.planets||[]).length);
  document.getElementById("explore-status").textContent=!origins.length?"No tenés planetas propios para organizar expediciones.":!scouts.length?"Necesitás construir naves exploradoras en el astillero.":"Exploradoras disponibles: "+scouts.reduce((n,x)=>n+x.quantity,0)+".";
