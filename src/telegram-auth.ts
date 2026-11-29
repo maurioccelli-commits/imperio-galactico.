@@ -4,7 +4,7 @@ import { prisma } from "./db.js";
 
 type TelegramUser = { id: number; first_name?: string; last_name?: string; username?: string };
 
-type AuthenticatedRequest = Request & { telegramUser?: TelegramUser };
+export type AuthenticatedRequest = Request & { telegramUser?: TelegramUser; playerId?: string };
 
 function validateInitData(raw: string, botToken: string): TelegramUser | null {
   try {
@@ -73,3 +73,19 @@ telegramAuthRouter.get("/me", requireTelegram, async (req: AuthenticatedRequest,
   res.json({ authenticated: true, linked: Boolean(player), player: player ?? null });
 });
 
+
+export async function requireLinkedPlayer(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const user = req.telegramUser;
+  if (!user) return res.status(401).json({ error: "Autenticación de Telegram requerida." });
+  try {
+    const player = await prisma.player.findUnique({
+      where: { telegramId: String(user.id) },
+      select: { id: true }
+    });
+    if (!player) return res.status(403).json({ error: "Tu Telegram todavía no está vinculado a un comandante." });
+    req.playerId = player.id;
+    return next();
+  } catch {
+    return res.status(503).json({ error: "No se pudo verificar el comandante." });
+  }
+}
