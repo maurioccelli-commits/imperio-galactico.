@@ -98,7 +98,7 @@ app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Ingresá un nombre de comandante de entre 3 y 24 caracteres." });
   try {
     const matches = await prisma.player.findMany({
-      where: { commanderName: { equals: parsed.data, mode: "insensitive" } },
+      where: { id: req.playerId, commanderName: { equals: parsed.data, mode: "insensitive" } },
       orderBy: { createdAt: "asc" },
       take: 10,
       include: { mainPlanet: { select: { id: true, name: true, isMainPlanet: true } } }
@@ -164,13 +164,15 @@ async function canAccessPlanet(planetId: string, playerId: string): Promise<bool
   return count > 0;
 }
 
-app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res) => {
+  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   res.json(serialize(planet));
 });
 
-app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, res) => {
+  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const parsed = z.object({ buildingType: z.string().min(3).max(40) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Tipo de edificio inválido." });
   const type = parsed.data.buildingType;
@@ -230,7 +232,8 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
   }
 });
 
-app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res) => {
+  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   const capacity = storageCapacityFor(planet.buildings);
