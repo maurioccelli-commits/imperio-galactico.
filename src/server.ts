@@ -118,7 +118,8 @@ function renderShipyard(){
 
 async function loadFleet(){
  try{
-  const [ships,missions,movements,galaxy]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/sectors")]);
+  const [ships,missions,movements]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements")]);
+  const galaxy=await api("/api/galaxy/sectors");
   shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderExplorationControls();renderMovementControls(missions);
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
 }
