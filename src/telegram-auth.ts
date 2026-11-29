@@ -30,7 +30,7 @@ function validateInitData(raw: string, botToken: string): TelegramUser | null {
     const dataCheckString = entries
       .filter(([key]) => key !== "hash")
       .map(([key, value]) => [key, value] as const)
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => `${key}=${value}`)
       .join("\n");
 
