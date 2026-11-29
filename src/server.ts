@@ -246,7 +246,7 @@ function renderFleetMissions(data){
   const when=m.status==="outbound"?m.arrivesAt:m.status==="returning"?m.returnsAt:null;
   return '<article class="job-card"><b>'+esc(m.targetPlanet?.name||m.targetSystem?.name||"Planeta")+'</b> · '+esc(state)+'<small> · '+m.quantity+' exploradoras · '+Math.round(m.distance)+' unidades de distancia'+(when?' · '+(m.status==="outbound"?"Llegada ":"Regreso ")+new Date(when).toLocaleString("es-AR"):"")+'</small></article>'
  }).join(""):"Todavía no hay expediciones registradas.";
- const movementHtml=movements.map(m=>{const state=m.status==="outbound"?"En tránsito":m.status==="completed"?(m.missionType==="colonize"?"Colonia fundada":"Traslado completado"):"Convoy rechazado";const ships=Object.entries(m.fleet||{}).map(([type,q])=>type+" × "+q).join(", ");return '<article class="job-card"><b>'+esc(m.missionType==="colonize"?"Colonización":"Traslado de flota")+"</b> · "+esc(state)+'<small> · '+esc(m.originPlanet?.name||"Origen")+" → "+esc(m.targetPlanet?.name||"Destino")+" · "+esc(ships)+" · "+Math.round(m.distance)+" ua</small></article>";}).join("");
+ const movementHtml=movements.map(m=>{const label=m.missionType==="colonize"?"Colonización":m.missionType==="intercept"?"Intercepción":m.missionType==="return"?"Regreso de flota":"Traslado de flota";const state=m.missionType==="intercept"?"En camino a interceptar":m.status==="outbound"?"En tránsito":m.status==="completed"?(m.missionType==="colonize"?"Colonia fundada":"Traslado completado"):"Convoy rechazado";const ships=Object.entries(m.fleet||{}).filter(([type])=>!type.startsWith("_")).map(([type,q])=>type+" × "+q).join(", ");return '<article class="job-card"><b>'+esc(label)+"</b> · "+esc(state)+'<small> · '+esc(m.originPlanet?.name||"Origen")+" → "+esc(m.targetPlanet?.name||"Destino")+" · "+esc(ships)+" · "+Math.round(m.distance)+" ua</small></article>";}).join("");
  document.getElementById("fleet-missions").innerHTML+=movementHtml;
 }
 
@@ -627,7 +627,11 @@ async function settleFleetMovements(playerId: string) {
      await tx.fleetMovement.update({where:{id:defender.id},data:{status:"intercepted"}});
     }else{
      const colonizers=d.survivors.colonizer||0;
-     await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:colonizers>0?"outbound":"failed"}});
+     if(colonizers>0)await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"outbound"}});
+     else{
+      await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+      await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"failed"}});
+     }
     }
     await tx.battleReport.create({data:{attackerMovementId:current.id,defenderMovementId:defender.id,attackerPlayerId:playerId,defenderPlayerId:defender.playerId,targetPlanetId:current.targetPlanetId,outcome:attackerWon?"attacker_victory":"defender_holds",attackPower,defensePower,attackerLosses:a.lost,defenderLosses:d.lost}});
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
