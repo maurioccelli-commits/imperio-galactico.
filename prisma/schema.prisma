@@ -20,6 +20,8 @@ model Player {
   researchJobs ResearchJob[]
   seasonStandings SeasonStanding[]
   ships Ship[]
+  fleetMissions FleetMission[]
+  discoveries SystemDiscovery[]
 }
 
 model Sector {
@@ -39,6 +41,8 @@ model StarSystem {
   name     String
   sector   Sector   @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   planets  Planet[]
+  fleetMissions FleetMission[]
+  discoveries SystemDiscovery[]
   x Float @default(0)
   y Float @default(0)
   starType String @default("amarilla")
@@ -61,6 +65,7 @@ model Planet {
   constructionJobs    ConstructionJob[]
   researchJobs        ResearchJob[]
   ships Ship[]
+  fleetMissions FleetMission[]
   orbit Int @default(1)
   habitability Int @default(50)
   iron                BigInt            @default(5000)
@@ -181,4 +186,35 @@ model Ship {
   @@unique([playerId, planetId, shipType])
   @@index([planetId])
   @@index([playerId])
+}
+
+
+model FleetMission {
+  id             String   @id @default(cuid())
+  playerId       String
+  originPlanetId String
+  targetSystemId String
+  shipType       String
+  quantity       Int
+  distance       Float
+  travelSeconds  Int
+  departedAt     DateTime @default(now())
+  arrivesAt      DateTime
+  returnsAt      DateTime?
+  status         String   @default("outbound")
+  discoveredAt   DateTime?
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  originPlanet   Planet   @relation(fields: [originPlanetId], references: [id], onDelete: Cascade)
+  targetSystem   StarSystem @relation(fields: [targetSystemId], references: [id], onDelete: Cascade)
+  @@index([playerId, status, arrivesAt])
+}
+
+model SystemDiscovery {
+  id         String   @id @default(cuid())
+  playerId   String
+  systemId   String
+  discoveredAt DateTime @default(now())
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  system     StarSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  @@unique([playerId, systemId])
 }

@@ -207,6 +207,74 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
  }
 });
 
+
+async function settleFleetMissions(playerId: string) {
+ const now=new Date();
+ const missions=await prisma.fleetMission.findMany({where:{playerId,status:{in:["outbound","returning"]}}});
+ for(const mission of missions){
+  if(mission.status==="outbound" && mission.arrivesAt<=now){
+   await prisma.$transaction(async tx=>{
+    const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
+    if(!current || current.status!=="outbound" || current.arrivesAt>now)return;
+    await tx.systemDiscovery.upsert({where:{playerId_systemId:{playerId,systemId:current.targetSystemId}},create:{playerId,systemId:current.targetSystemId},update:{}});
+    await tx.fleetMission.update({where:{id:current.id},data:{status:"returning",discoveredAt:now,returnsAt:new Date(now.getTime()+current.travelSeconds*1000)}});
+   });
+  } else if(mission.status==="returning" && mission.returnsAt && mission.returnsAt<=now){
+   await prisma.$transaction(async tx=>{
+    const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
+    if(!current || current.status!=="returning" || !current.returnsAt || current.returnsAt>now)return;
+    await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:current.shipType}},create:{playerId,planetId:current.originPlanetId,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
+    await tx.fleetMission.update({where:{id:current.id},data:{status:"completed"}});
+   });
+  }
+ }
+}
+app.get("/api/galaxy/missions",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ await settleFleetMissions(req.playerId);
+ const [missions,discoveries]=await Promise.all([
+  prisma.fleetMission.findMany({where:{playerId:req.playerId},include:{originPlanet:{select:{id:true,name:true}},targetSystem:{include:{sector:{select:{name:true,number:true}},planets:{select:{id:true,name:true,planetType:true,habitability:true,size:true}}}}},orderBy:{departedAt:"desc"},take:30}),
+  prisma.systemDiscovery.findMany({where:{playerId:req.playerId},select:{systemId:true,discoveredAt:true}})
+ ]);
+ res.json(serialize({missions,discoveries}));
+});
+app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({planetId:z.string().min(1),systemId:z.string().min(1),quantity:z.number().int().min(1).max(100)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Expedición inválida."});
+ try{
+  const mission=await prisma.$transaction(async tx=>{
+   const origin=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}});
+   if(!origin)throw new Error("PLANET_FORBIDDEN");
+   if(!origin.system)throw new Error("ORIGIN_UNMAPPED");
+   if(origin.systemId===parsed.data.systemId)throw new Error("SAME_SYSTEM");
+   const target=await tx.starSystem.findUnique({where:{id:parsed.data.systemId},include:{sector:true}});
+   if(!target)throw new Error("TARGET_MISSING");
+   const [ships,active,already]=await Promise.all([
+    tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:"scout"}}}),
+    tx.fleetMission.count({where:{playerId:req.playerId!,status:{in:["outbound","returning"]}}}),
+    tx.systemDiscovery.findUnique({where:{playerId_systemId:{playerId:req.playerId!,systemId:target.id}}})
+   ]);
+   if(active>=3)throw new Error("MISSION_LIMIT");
+   if(already)throw new Error("ALREADY_DISCOVERED");
+   if(!ships || ships.quantity<parsed.data.quantity)throw new Error("SCOUTS_REQUIRED");
+   const dx=origin.system.x-target.x,dy=origin.system.y-target.y;
+   const distance=Math.max(1,Math.sqrt(dx*dx+dy*dy));
+   const travelSeconds=Math.max(60,Math.ceil(distance/shipCatalog.scout.speed*3600));
+   const fuelCost=BigInt(Math.ceil(distance*parsed.data.quantity*2));
+   if(origin.fuel<fuelCost)throw new Error("FUEL_REQUIRED");
+   await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
+   await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuelCost}}});
+   return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize(mission));
+ }catch(error){
+  const code=error instanceof Error?error.message:"";
+  const messages:Record<string,string>={PLANET_FORBIDDEN:"No tenés acceso al planeta de origen.",ORIGIN_UNMAPPED:"El planeta de origen no está situado en un sistema estelar.",SAME_SYSTEM:"Elegí otro sistema para explorar.",TARGET_MISSING:"Sistema de destino inexistente.",MISSION_LIMIT:"Ya tenés tres expediciones en curso.",ALREADY_DISCOVERED:"Ese sistema ya fue explorado por tu imperio.",SCOUTS_REQUIRED:"No tenés suficientes naves exploradoras estacionadas.",FUEL_REQUIRED:"No hay combustible suficiente para la expedición."};
+  return res.status(code==="PLANET_FORBIDDEN"?403:400).json({error:messages[code]??"No se pudo iniciar la expedición."});
+ }
+});
+
 app.post("/api/dev/galaxy/generate", async (req, res) => {
   const parsed = z.object({ sectorCount: z.number().int().min(1).max(10).default(2) }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: "sectorCount debe ser un entero entre 1 y 10." });
