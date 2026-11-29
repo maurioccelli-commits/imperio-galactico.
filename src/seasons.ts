@@ -169,6 +169,7 @@ export async function getSeasonOverview(prisma: PrismaClient, playerId: string) 
   const myRank = allRanked.findIndex(item => item.playerId === playerId) + 1;
 
   return {
+    playerId,
     season: {
       id: season.id, number: season.number, name: season.name, status: season.status,
       startsAt: season.startsAt, endsAt: season.endsAt,
