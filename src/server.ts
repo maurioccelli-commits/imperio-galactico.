@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import cors from "cors";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
@@ -8,7 +7,6 @@ import { telegramBotRouter } from "./telegram-bot.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 
 const app = express();
-app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/telegram/auth", telegramAuthRouter);
 app.use("/api/telegram", telegramBotRouter);
