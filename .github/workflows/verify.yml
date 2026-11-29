@@ -1,0 +1,54 @@
+name: Verify Imperio Galactico
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Show runtime versions
+        run: |
+          node --version
+          npm --version
+
+      # Generate a real lockfile on GitHub's runner, which has registry access.
+      # It is uploaded as an artifact for review and then must be committed.
+      - name: Resolve dependencies and generate lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install exact dependency tree
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client and compile TypeScript
+        run: npm run build
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Upload generated lockfile
+        if: always() && hashFiles('package-lock.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: imperio-galactico-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          
