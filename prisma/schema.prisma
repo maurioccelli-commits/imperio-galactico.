@@ -69,6 +69,7 @@ model Planet {
   researchJobs        ResearchJob[]
   ships Ship[]
   fleetMissions FleetMission[]
+  targetedMissions FleetMission[] @relation("MissionTargetPlanet")
   fleetDepartures FleetMovement[] @relation("MovementOrigin")
   fleetArrivals FleetMovement[] @relation("MovementTarget")
   discoveries PlanetDiscovery[]
@@ -213,6 +214,7 @@ model FleetMission {
   player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   originPlanet   Planet   @relation(fields: [originPlanetId], references: [id], onDelete: Cascade)
   targetSystem   StarSystem @relation(fields: [targetSystemId], references: [id], onDelete: Cascade)
+  targetPlanet   Planet? @relation("MissionTargetPlanet", fields: [targetPlanetId], references: [id], onDelete: SetNull)
   @@index([playerId, status, arrivesAt])
 }
 
