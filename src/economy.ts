@@ -30,9 +30,11 @@ const MAX_OFFLINE_HOURS = 24;
 const LEVEL_COST_FACTOR = 1.65;
 const LEVEL_TIME_FACTOR = 1.5;
 
-export function storageCapacityFor(buildings: { type: string; level: number }[]) {
+export function storageCapacityFor(buildings: { type: string; level: number }[], logisticsLevel = 0) {
   const warehouses = buildings.find(b => b.type === "warehouse")?.level ?? 0;
-  return BASE_STORAGE + BigInt(warehouses) * STORAGE_PER_WAREHOUSE_LEVEL;
+  const base = BASE_STORAGE + BigInt(warehouses) * STORAGE_PER_WAREHOUSE_LEVEL;
+  const bonusPercent = BigInt(Math.min(5, Math.max(0, logisticsLevel)) * 10);
+  return base * (100n + bonusPercent) / 100n;
 }
 
 export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Date()) {

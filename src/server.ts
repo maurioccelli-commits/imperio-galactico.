@@ -274,7 +274,8 @@ app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res)
   if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
-  const capacity = storageCapacityFor(planet.buildings);
+  const logistics = await prisma.researchProgress.findUnique({ where: { playerId_technologyId: { playerId: req.playerId!, technologyId: "imperial_logistics" } } });
+  const capacity = storageCapacityFor(planet.buildings, logistics?.level ?? 0);
   res.json(serialize({
     id: planet.id, name: planet.name, population: planet.population, workers: planet.workers,
     resources: {
@@ -318,7 +319,7 @@ app.get("/api/research", async (req: AuthenticatedRequest, res) => {
     else if (!enough) reason = "Recursos insuficientes";
     return { ...definition, level, unlocked, canStart: unlocked && !activeJob && level < definition.maxLevel && enough,
       reason, nextCost: { iron: cost.iron.toString(), titanium: cost.titanium.toString(), crystal: cost.crystal.toString(), uranium: cost.uranium.toString() },
-      nextDurationSeconds: researchDuration(definition.id, level + 1) };
+      nextDurationSeconds: researchDuration(definition.id, level + 1, levels.computing ?? 0) };
   });
   res.json(serialize({ planetId: player.mainPlanet?.id ?? null, labLevel, technologies, activeJob }));
 });
@@ -348,6 +349,7 @@ app.post("/api/research", async (req: AuthenticatedRequest, res) => {
       const targetLevel = (levels[definition.id] ?? 0) + 1;
       if (targetLevel > definition.maxLevel) throw new Error("MAX_LEVEL");
       const cost = researchCost(definition.id, targetLevel)!;
+      const computingLevel = levels.computing ?? 0;
       if (planet.iron < cost.iron || planet.titanium < cost.titanium || planet.crystal < cost.crystal || planet.uranium < cost.uranium) throw new Error("INSUFFICIENT_RESOURCES");
       await tx.planet.update({ where: { id: planet.id }, data: {
         iron: { decrement: cost.iron }, titanium: { decrement: cost.titanium },
@@ -356,7 +358,7 @@ app.post("/api/research", async (req: AuthenticatedRequest, res) => {
       const now = new Date();
       return tx.researchJob.create({ data: {
         playerId, planetId: planet.id, technologyId: definition.id, targetLevel,
-        startedAt: now, completesAt: new Date(now.getTime() + researchDuration(definition.id, targetLevel) * 1000),
+        startedAt: now, completesAt: new Date(now.getTime() + researchDuration(definition.id, targetLevel, computingLevel) * 1000),
         status: "researching"
       } });
     }, { isolationLevel: "Serializable", timeout: 15000 });
