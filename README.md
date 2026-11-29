@@ -34,6 +34,11 @@ Proyecto de juego persistente multijugador. El repositorio conserva la versión 
 - `TELEGRAM_BOT_TOKEN`: token secreto del bot. No publicarlo ni compartirlo.
 - `TELEGRAM_WEBHOOK_SECRET`: secreto aleatorio de al menos 32 caracteres para validar el encabezado del webhook.
 - `TELEGRAM_MINI_APP_URL`: URL HTTPS pública de la Mini App cuando esté desplegada.
+- `LEGACY_CLAIM_PLAYER_ID`: ID interno del comandante heredado que se autoriza a recuperar.
+- `LEGACY_CLAIM_CODE_HASH`: SHA-256 hexadecimal del código de recuperación aleatorio; nunca guardar el código en esta variable.
+- `LEGACY_CLAIM_EXPIRES_AT`: vencimiento del código en formato ISO 8601.
+
+La ruta `POST /api/telegram/auth/claim-legacy` acepta el código desde una sesión Telegram verificada. El código se compara en tiempo constante, tiene vencimiento configurable, limita a cinco intentos por Telegram cada 15 minutos y la asociación se realiza con una actualización condicional que solo funciona si `telegramId` sigue vacío. El código debe generarse fuera de la aplicación con al menos 32 bytes aleatorios y entregarse únicamente al titular legítimo. No configurar estas variables hasta disponer de un procedimiento fiable para verificar al titular de la cuenta heredada.
 
 El webhook todavía debe registrarse en Telegram con `setWebhook`. No se registra automáticamente.
 
