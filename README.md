@@ -6,7 +6,7 @@ Proyecto de juego persistente multijugador. El repositorio conserva la versión 
 
 - `main`: versión estable anterior (0.7.0). No contiene la integración experimental.
 - `integracion-telegram`: bot, webhook, primera Mini App, validación de identidad Telegram y controles iniciales de acceso.
-- La rama experimental **no está lista para producción**: falta resolver la vinculación segura de cuentas existentes, configurar el webhook y la URL HTTPS de la Mini App, y completar las pruebas de compilación y funcionamiento.
+- La rama experimental **no está lista para producción**: falta configurar la URL HTTPS de la Mini App y registrar el webhook, ejecutar la actualización controlada del esquema en la base existente y completar las pruebas de funcionamiento.
 
 ## Integración de Telegram (rama experimental)
 
@@ -42,7 +42,7 @@ El webhook todavía debe registrarse en Telegram con `setWebhook`. No se registr
 
 La cuenta heredada `Aetheriusar` debe conservarse junto con sus planetas y recursos. No se permite reclamarla únicamente escribiendo el nombre del comandante ni se debe asociar automáticamente al primer Telegram que la solicite.
 
-El mecanismo de recuperación ya está implementado en la rama experimental. La emisión del código requiere acceso administrativo a la base de datos y verificación humana del titular; no se habilitará en producción hasta completar ese procedimiento y probarlo.
+El mecanismo de recuperación ya está implementado en la rama experimental y su compilación está aprobada. La emisión del código requiere acceso administrativo a la base de datos y verificación humana del titular; no se habilitará en producción hasta aplicar el esquema de forma controlada y probar el flujo completo.
 
 ## Base de datos y despliegue
 
