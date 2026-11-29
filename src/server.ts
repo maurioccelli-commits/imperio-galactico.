@@ -619,7 +619,7 @@ async function settleFleetMovements(playerId: string) {
       for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
       return;
      }
-     const distance=Math.max(1,Math.hypot(home.system.x-meeting.system.x,home.system.y-meeting.system.y));
+     const straightDistance=Math.max(1,Math.hypot(home.system.x-meeting.system.x,home.system.y-meeting.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:returnPlayerId,OR:[{fromSystemId:home.system.id,toSystemId:meeting.system.id},{fromSystemId:meeting.system.id,toSystemId:home.system.id}]}});const distance=straightDistance*(lane?0.45:1);
      const speed=Math.min(...Object.keys(alive).map(type=>shipCatalog[type]?.speed||60));
      const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
      await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
@@ -896,7 +896,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    for(const [type,qty] of Object.entries(parsed.data.escorts))if(qty>0)fleet[type]=qty;
    for(const [type,qty] of Object.entries(fleet)){const available=await tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}}});if(!available||available.quantity<qty)throw new Error("ESCORTS_REQUIRED");}
    const speed=Math.min(...Object.keys(fleet).map(type=>shipCatalog[type].speed));
-   const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+   const straightDistance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:target.system.id},{fromSystemId:target.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
    const total=Object.values(fleet).reduce((a,b)=>a+b,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
    const fuel=BigInt(Math.ceil(distance*total*2));
