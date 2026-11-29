@@ -86,7 +86,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.go)));
 
 const starIcons={amarilla:"☀️",azul:"🔵",roja:"🔴",binaria:"☀️☀️",neutron:"✴️"};
-function loadGalaxy(){Promise.all([api("/api/galaxy/sectors"),api("/api/galaxy/ships")]).then(([g,s])=>{galaxyData=g;shipData=s;renderGalaxy();renderShipyard()}).catch(e=>{document.getElementById("sector-grid").innerHTML='<div class="empty">'+esc(e.message)+'</div>'})}
+function loadGalaxy(){Promise.all([api("/api/galaxy/sectors"),api("/api/galaxy/ships"),api("/api/galaxy/missions")]).then(([g,s,m])=>{galaxyData=g;shipData=s;planetDiscoveries=m.planetDiscoveries||[];renderGalaxy();renderShipyard()}).catch(e=>{document.getElementById("sector-grid").innerHTML='<div class="empty">'+esc(e.message)+'</div>'})}
 function renderGalaxy(){
  if(!galaxyData)return;const sectors=galaxyData.sectors||[],catalog=galaxyData.planetCatalog||{};
  if(!selectedSector||!sectors.some(s=>s.id===selectedSector))selectedSector=sectors[0]?.id;
@@ -274,7 +274,7 @@ app.get("/api/galaxy/sectors", async (req:AuthenticatedRequest, res) => {
  const sectors=await prisma.sector.findMany({orderBy:{number:"asc"},include:{systems:{orderBy:{number:"asc"},include:{planets:{select:{id:true,name:true,planetType:true,size:true,isMainPlanet:true,systemId:true,ownerId:true,mainOwnerId:true,orbit:true,habitability:true}}}}}});
  const discoveries=req.playerId?await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}}):[];
  const known=new Set(discoveries.map(x=>x.planetId));
- const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>(known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId||p.isMainPlanet)?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0})}))}));
+ const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>(known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId)?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0})}))}));
  res.json(serialize({sectors:safeSectors,planetCatalog}));
 });
 app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
