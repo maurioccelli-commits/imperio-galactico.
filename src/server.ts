@@ -329,9 +329,9 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    const origin=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}});
    if(!origin)throw new Error("PLANET_FORBIDDEN");
    if(!origin.system)throw new Error("ORIGIN_UNMAPPED");
-   if(origin.systemId===target.systemId)throw new Error("SAME_SYSTEM");
    const target=await tx.planet.findUnique({where:{id:parsed.data.targetPlanetId},include:{system:{include:{sector:true}}}});
    if(!target||!target.system)throw new Error("TARGET_MISSING");
+   if(origin.systemId===target.system.id)throw new Error("SAME_SYSTEM");
    const [ships,active,already]=await Promise.all([
     tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:"scout"}}}),
     tx.fleetMission.count({where:{playerId:req.playerId!,status:{in:["outbound","returning"]}}}),
