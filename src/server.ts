@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import { z } from "zod";
 import { prisma } from "./db.js";
-import { telegramAuthRouter, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
+import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 
@@ -13,14 +13,7 @@ app.use(express.json({ limit: "100kb" }));
 app.use("/api/telegram/auth", telegramAuthRouter);
 app.use("/api/telegram", telegramBotRouter);
 app.use("/api/dev", (_req, res) => res.status(404).json({ error: "Herramientas de desarrollo deshabilitadas." }));
-app.use("/api", (req, res, next) => {
-  const authorization = req.get("authorization") ?? "";
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  if (!botToken) return res.status(503).json({ error: "Autenticación de Telegram no configurada." });
-  if (!authorization.startsWith("tma ")) return res.status(401).json({ error: "Autenticación de Telegram requerida." });
-  // La validación criptográfica y la búsqueda del comandante se realizan en el middleware común.
-  return requireLinkedPlayer(req as AuthenticatedRequest, res, next);
-});
+app.use("/api", requireTelegram, requireLinkedPlayer);
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, game: "Imperio Galáctico", version: "0.7.0" });
