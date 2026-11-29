@@ -267,18 +267,21 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
    back.addEventListener("click",goBack);reset.addEventListener("click",renderLevel);animate();loading.style.display="none";load();
   }catch(e){loading.textContent="Este dispositivo no pudo iniciar WebGL. Usá la vista clásica de abajo.";const fallback=document.querySelector(".galaxy-legacy");if(fallback)fallback.open=true;}
  }
+ function normalizeType(type){return String(type||"unknown").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
  function planetTexture(type){
-   const canvas=document.createElement("canvas");canvas.width=512;canvas.height=256;const ctx=canvas.getContext("2d");
-   const palettes={terrestre:["#174c83","#287b9d","#5caa72","#b6a36a"],rocoso:["#514d4a","#8b8174","#b2a99b","#393638"],desertico:["#8c4e24","#c78a45","#e2b66e","#70401f"],oceanico:["#082f70","#176fbd","#43a9c8","#78c8d4"],helado:["#477f9e","#b9e3f3","#eafaff","#6c9cb5"],volcanico:["#351d22","#9d3429","#e46b36","#f0a04b"],gaseoso:["#87613e","#d5ae70","#f0d2a0","#9a6b9d"],cristalino:["#246c76","#71d9db","#b7ffff","#397cbb"],toxico:["#394d27","#8bba48","#c2d65a","#70529a"]};
-   const colors=palettes[type]||["#35445b","#66758a","#9ba9bb","#26364b"];
-   const grad=ctx.createLinearGradient(0,0,0,256);grad.addColorStop(0,colors[1]);grad.addColorStop(.5,colors[0]);grad.addColorStop(1,colors[2]);ctx.fillStyle=grad;ctx.fillRect(0,0,512,256);
-   let seed=Array.from(String(type||"unknown")).reduce((a,ch)=>a+ch.charCodeAt(0),17);
-   const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
-   if(type==="gaseoso"){for(let y=0;y<256;y+=18){ctx.fillStyle=colors[Math.floor(rand()*colors.length)];ctx.globalAlpha=.35+rand()*.4;ctx.fillRect(0,y,512,7+rand()*10)}}
-   else {for(let i=0;i<95;i++){const x=rand()*512,y=rand()*256,rx=4+rand()*42,ry=3+rand()*17;ctx.beginPath();ctx.ellipse(x,y,rx,ry,rand()*2,0,Math.PI*2);ctx.fillStyle=colors[Math.floor(rand()*colors.length)];ctx.globalAlpha=.22+rand()*.48;ctx.fill()}}
-   ctx.globalAlpha=1;for(let i=0;i<850;i++){ctx.fillStyle=i%3?"#ffffff":"#101820";ctx.globalAlpha=rand()*.12;ctx.fillRect(rand()*512,rand()*256,1+rand()*2,1+rand()*2)}ctx.globalAlpha=1;
-   const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;tex.anisotropy=4;return tex;
+   const kind=normalizeType(type),canvas=document.createElement("canvas");canvas.width=768;canvas.height=384;const ctx=canvas.getContext("2d");
+   const palettes={terrestre:["#092f66","#176da0","#287c49","#70a75b","#b9a477"],rocoso:["#34343a","#68666a","#aaa39a","#d0c5b2"],desertico:["#70401f","#ad6934","#d59a52","#efc77e"],oceanico:["#05285c","#075da2","#168bb8","#6bd0d0"],helado:["#3d718c","#85b9ce","#d9f4fb","#ffffff"],volcanico:["#211d25","#64282a","#b9472e","#f58b3e"],gaseoso:["#704a38","#b77b50","#e5bd88","#8d789e"],cristalino:["#164f65","#328f9a","#8ce5e4","#d0ffff"],toxico:["#283d25","#5f8738","#a9c64a","#d3dc75"]};
+   const c=palettes[kind]||["#26374d","#50657e","#8195a9","#b5c2cf"];let seed=Array.from(kind).reduce((a,ch)=>a+ch.charCodeAt(0),7919);const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+   const grids=[new Float32Array(200),new Float32Array(800),new Float32Array(3200)];for(const g of grids)for(let i=0;i<g.length;i++)g[i]=rand();
+   const smooth=t=>t*t*(3-2*t),noise=(g,w,h,x,y)=>{const gx=x*w,gy=y*h,ix=Math.floor(gx),iy=Math.floor(gy),fx=smooth(gx-ix),fy=smooth(gy-iy),at=(xx,yy)=>g[(yy%h)*w+(xx%w)];return(at(ix,iy)*(1-fx)+at(ix+1,iy)*fx)*(1-fy)+(at(ix,iy+1)*(1-fx)+at(ix+1,iy+1)*fx)*fy};
+   const img=ctx.createImageData(768,384),gas=kind==="gaseoso",earth=kind==="terrestre",ocean=kind==="oceanico",ice=kind==="helado";
+   for(let y=0;y<384;y++)for(let x=0;x<768;x++){const u=x/768,v=y/384,n=noise(grids[0],20,10,u,v)*.5+noise(grids[1],40,20,u,v)*.32+noise(grids[2],80,40,u,v)*.18,band=(Math.sin(v*46+Math.sin(u*18)*2)+1)/2;let idx;
+    if(gas)idx=band>.76?3:band>.54?2:band>.34?1:0;else if(earth)idx=n>.56?4:n>.49?3:n>.39?2:1;else if(ocean)idx=n>.68?3:n>.58?2:n>.48?1:0;else if(ice)idx=n>.68?3:n>.5?2:n>.34?1:0;else if(kind==="volcanico")idx=n>.78?3:n>.57?2:n>.36?1:0;else idx=n>.72?3:n>.5?2:n>.28?1:0;
+    const h=c[Math.min(idx,c.length-1)].slice(1),shade=.76+noise(grids[2],80,40,u,v)*.38,k=(y*768+x)*4;img.data[k]=Math.min(255,parseInt(h.slice(0,2),16)*shade);img.data[k+1]=Math.min(255,parseInt(h.slice(2,4),16)*shade);img.data[k+2]=Math.min(255,parseInt(h.slice(4,6),16)*shade);img.data[k+3]=255;
+   }ctx.putImageData(img,0,0);const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;tex.anisotropy=8;return tex;
   }
+  function cloudTexture(){const c=document.createElement("canvas");c.width=512;c.height=256;const x=c.getContext("2d");let seed=481;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};for(let i=0;i<230;i++){const y=rand()*256,h=2+rand()*12;x.globalAlpha=.025+rand()*.12;x.fillStyle="#fff";x.beginPath();x.ellipse(rand()*512,y,20+rand()*100,h,0,0,Math.PI*2);x.fill()}x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;return t}
+
   function sphere(color,r,detail,type){const mat=new THREE.MeshStandardMaterial({color:type?0xffffff:color,map:type?planetTexture(type):null,roughness:.88,metalness:.02});return new THREE.Mesh(new THREE.SphereGeometry(r,detail||28,detail||20),mat)}
  function add(obj,meta){obj.userData.galaxy=meta;root.add(obj);objects.push(obj);return obj}
  function label(text,pos){const canvas=document.createElement("canvas");canvas.width=512;canvas.height=96;const c=canvas.getContext("2d");c.font="bold 34px system-ui";c.fillStyle="#dceeff";c.textAlign="center";c.shadowColor="#36a9ff";c.shadowBlur=12;c.fillText(text,256,55);const tex=new THREE.CanvasTexture(canvas);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));sp.position.copy(pos);sp.scale.set(6,1.12,1);root.add(sp);return sp}
@@ -301,8 +304,11 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
    positionCamera(new THREE.Vector3(0,25,34),new THREE.Vector3(0,0,0));info.innerHTML="Sistema "+esc(sys.name)+" · "+sys.planets.length+" órbitas. Seleccioná un planeta para verlo de cerca.";
   }else if(level==="planet"){
    const s=sectors.find(x=>x.id===sector),sys=s&&s.systems.find(x=>x.id===system),p=sys&&sys.planets.find(x=>x.id===planet);if(!p){level="system";return renderLevel()}crumb.textContent=s.name+" / "+sys.name+" / "+(p.name||"Mundo");back.disabled=false;
-   const known=p.planetType!=="unknown",col=colors[p.planetType]||colors.unknown;const world=sphere(col,7,128,p.planetType);world.material.roughness=.92;add(world,{kind:"planetFocus",item:p,known:known});const cloud=new THREE.Mesh(new THREE.SphereGeometry(7.13,64,48),new THREE.MeshBasicMaterial({color:0x8edbff,transparent:true,opacity:.075,side:THREE.BackSide}));root.add(cloud);
-   const light=new THREE.PointLight(0xffffff,110,100);light.position.set(-10,8,12);root.add(light);positionCamera(new THREE.Vector3(0,1.8,21),new THREE.Vector3(0,0,0));
+   const kind=normalizeType(p.planetType),known=kind!=="unknown",col=colors[p.planetType]||colors.unknown;const world=sphere(col,7,160,p.planetType);world.material.roughness=kind==="gaseoso"?.62:.94;world.material.metalness=kind==="cristalino"?.18:.02;add(world,{kind:"planetFocus",item:p,known:known});
+   const cloud=new THREE.Mesh(new THREE.SphereGeometry(7.075,96,64),new THREE.MeshLambertMaterial({map:cloudTexture(),transparent:true,opacity:kind==="gaseoso"?.24:.34,depthWrite:false}));cloud.userData.cloudLayer=true;root.add(cloud);
+   const atmosphereColor=kind==="helado"?0x9deaff:kind==="volcanico"?0xff7849:kind==="toxico"?0x9ce65b:kind==="gaseoso"?0xffd49b:0x4bbdff;root.add(new THREE.Mesh(new THREE.SphereGeometry(7.22,96,64),new THREE.MeshBasicMaterial({color:atmosphereColor,transparent:true,opacity:.13,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false})));
+   if(kind==="gaseoso"){const ring=new THREE.Mesh(new THREE.RingGeometry(9.1,12.2,128),new THREE.MeshBasicMaterial({color:0xd8c39c,transparent:true,opacity:.48,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=Math.PI*.38;ring.rotation.y=.12;root.add(ring)}
+   const light=new THREE.PointLight(0xffffff,125,110);light.position.set(-10,8,12);root.add(light);positionCamera(new THREE.Vector3(0,1.8,21),new THREE.Vector3(0,0,0));
    const mine=p.ownerId===window.__galaxyPlayerId||p.mainOwnerId===window.__galaxyPlayerId||p.isMainPlanet;
    info.innerHTML=known?("<b>"+esc(p.name)+"</b> · "+esc(names[p.planetType]||p.planetType)+" · Órbita "+p.orbit+"<br>"+(mine?"Mundo bajo control imperial.":"Mundo identificado. Datos de colonización disponibles en la vista clásica.")): "<b>Mundo sin explorar</b><br>Enviá una nave exploradora para conocer sus características.";
   }
@@ -317,7 +323,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
  function goBack(){if(level==="planet")level="system";else if(level==="system")level="sector";else if(level==="sector")level="galaxy";renderLevel()}
  function resize(){if(!renderer||!camera)return;const w=stage.clientWidth,h=stage.clientHeight;if(w<=0||h<=0)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
   window.__resizeGalaxy3D=resize;
- function animate(){frame=requestAnimationFrame(animate);if(!renderer)return;camera.position.lerp(cameraGoal,.075);target.lerp(targetGoal,.075);camera.lookAt(target);if(level==="planet"&&root.children[0])root.children[0].rotation.y+=.0015;renderer.render(scene,camera)}
+ function animate(){frame=requestAnimationFrame(animate);if(!renderer)return;camera.position.lerp(cameraGoal,.075);target.lerp(targetGoal,.075);camera.lookAt(target);if(level==="planet"){root.children.forEach(o=>{if(o.userData&&o.userData.galaxy?.kind==="planetFocus")o.rotation.y+=.0011;else if(o.userData?.cloudLayer)o.rotation.y+=.00155})}renderer.render(scene,camera)}
  document.addEventListener("visibilitychange",function(){if(document.hidden)cancelAnimationFrame(frame);else animate()});
  init();
 })();
