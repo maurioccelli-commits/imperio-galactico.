@@ -109,7 +109,7 @@ app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   }
 });
 
-app.get("/api/players/:id", async (req, res) => {
+app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {\n  if (req.params.id !== req.playerId) return res.status(403).json({ error: "No podés consultar otro comandante." });
   const player = await prisma.player.findUnique({ where: { id: req.params.id }, include: { mainPlanet: true, ownedPlanets: true } });
   if (!player) return res.status(404).json({ error: "Jugador no encontrado" });
   res.json(serialize(player));
