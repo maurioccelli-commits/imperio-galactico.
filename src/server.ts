@@ -63,7 +63,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section class="panel"><div class="map-subhead"><h3>Astillero</h3><span class="muted">Construcción de naves</span></div><div id="shipyard-status" class="muted">Consultando flotas…</div><div class="ship-grid" id="ship-grid"></div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>Unidades estacionadas</h3><span class="muted">Distribución por planeta</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🚀 Traslado de flotas</h3><span class="muted">Mover unidades entre planetas propios</span></div><div class="fleet-controls"><label>Origen<select id="move-origin"></select></label><label>Destino<select id="move-target"></select></label><label>Tipo de nave<select id="move-type"></select></label><label>Cantidad<input id="move-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-movement">Enviar flota</button></div><div id="move-status" class="notice">Prepará un traslado entre tus planetas.</div></section>
-<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div><div class="fleet-controls" style="margin-top:12px"><label>Contacto objetivo<select id="intercept-contact"><option value="">Seleccioná un convoy detectado</option></select></label><label>Planeta de salida<select id="intercept-origin"></select></label><label>Cazas interceptores<input id="intercept-fighter" type="number" min="0" max="100" value="0"></label><label>Corbetas<input id="intercept-corvette" type="number" min="0" max="100" value="0"></label><label>Fragatas<input id="intercept-frigate" type="number" min="0" max="100" value="0"></label><label>Cruceros<input id="intercept-cruiser" type="number" min="0" max="100" value="0"></label><button class="action" id="preview-interception">Calcular alcance y tiempo</button></div><div id="intercept-preview" class="notice">Elegí un contacto y una flota militar. Esta comprobación no envía naves ni consume recursos.</div></section>
+<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div><div class="fleet-controls" style="margin-top:12px"><label>Contacto objetivo<select id="intercept-contact"><option value="">Seleccioná un convoy detectado</option></select></label><label>Planeta de salida<select id="intercept-origin"></select></label><label>Cazas interceptores<input id="intercept-fighter" type="number" min="0" max="100" value="0"></label><label>Corbetas<input id="intercept-corvette" type="number" min="0" max="100" value="0"></label><label>Fragatas<input id="intercept-frigate" type="number" min="0" max="100" value="0"></label><label>Cruceros<input id="intercept-cruiser" type="number" min="0" max="100" value="0"></label><button class="action" id="preview-interception">Calcular alcance y tiempo</button><button class="action" id="launch-interception" disabled>Despachar intercepción</button></div><div id="intercept-preview" class="notice">Elegí un contacto y una flota militar. Esta comprobación no envía naves ni consume recursos.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🪐 Nueva colonia</h3><span class="muted">Fundar un asentamiento en un mundo descubierto</span></div><div class="fleet-controls"><label>Planeta de origen<select id="colony-origin"></select></label><label>Mundo objetivo<select id="colony-target"></select></label><label>Colonizadoras<input id="colony-count" type="number" min="1" max="5" value="1"></label><label>Cazas de escolta<input id="colony-fighters" type="number" min="0" value="0"></label><label>Corbetas de escolta<input id="colony-corvettes" type="number" min="0" value="0"></label><label>Fragatas de escolta<input id="colony-frigates" type="number" min="0" value="0"></label><label>Cruceros de escolta<input id="colony-cruisers" type="number" min="0" value="0"></label><button class="action" id="launch-colonization">Enviar convoy colonizador</button></div><div id="colony-status" class="notice">Descubrí primero un sistema con mundos habitables.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-system"><option value="">Seleccioná un sistema</option></select></label><label>Planeta objetivo<select id="explore-target" disabled><option value="">Primero seleccioná un sistema</option></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section>
@@ -146,16 +146,28 @@ function renderFleetContacts(contacts){
  const planets=shipData?.planets||[];
  originSelect.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('');
  if(planets.some(p=>p.id===previousOrigin))originSelect.value=previousOrigin;
- const button=document.getElementById("preview-interception");
- button.disabled=!contacts.length||!planets.length;
+ const button=document.getElementById("preview-interception"),launch=document.getElementById("launch-interception");
+ button.disabled=!contacts.length||!planets.length;launch.disabled=true;
+ let previewValid=false;
+ const fleetNow=()=>({fighter:Number(document.getElementById("intercept-fighter").value),corvette:Number(document.getElementById("intercept-corvette").value),frigate:Number(document.getElementById("intercept-frigate").value),cruiser:Number(document.getElementById("intercept-cruiser").value)});
+ [contactSelect,originSelect,...["fighter","corvette","frigate","cruiser"].map(t=>document.getElementById("intercept-"+t))].forEach(el=>el.addEventListener("change",()=>{previewValid=false;launch.disabled=true}));
  button.onclick=async()=>{
-  const fleet={fighter:Number(document.getElementById("intercept-fighter").value),corvette:Number(document.getElementById("intercept-corvette").value),frigate:Number(document.getElementById("intercept-frigate").value),cruiser:Number(document.getElementById("intercept-cruiser").value)};
-  button.disabled=true;preview.textContent="Calculando distancia, velocidad y combustible…";
+  button.disabled=true;launch.disabled=true;previewValid=false;preview.textContent="Calculando distancia, velocidad y combustible de ida y regreso…";
   try{
-   const result=await api("/api/galaxy/interceptions/preview",{method:"POST",body:JSON.stringify({contactMovementId:contactSelect.value,originPlanetId:originSelect.value,fleet})});
-   preview.textContent=(result.canReach?"✓ Intercepción dentro del plazo. ":"✕ No llega a tiempo. ")+"Distancia: "+result.distance.toFixed(1)+" ua · Tiempo propio: "+remaining(result.travelSeconds*1000)+" · Tiempo restante del convoy: "+remaining(result.remainingSeconds*1000)+" · Combustible estimado: "+fmt(result.fuelRequired)+". No se enviaron naves ni se descontaron recursos.";
+   const result=await api("/api/galaxy/interceptions/preview",{method:"POST",body:JSON.stringify({contactMovementId:contactSelect.value,originPlanetId:originSelect.value,fleet:fleetNow()})});
+   preview.textContent=(result.canReach?"✓ Intercepción dentro del plazo. ":"✕ No llega a tiempo. ")+"Distancia: "+result.distance.toFixed(1)+" ua · Tiempo propio: "+remaining(result.travelSeconds*1000)+" · Tiempo restante del convoy: "+remaining(result.remainingSeconds*1000)+" · Combustible ida y regreso: "+fmt(result.fuelRequired)+".";
+   previewValid=!!result.canReach;launch.disabled=!previewValid;
   }catch(e){preview.textContent=e.message}
   finally{button.disabled=false}
+ };
+ launch.onclick=async()=>{
+  if(!previewValid)return;
+  launch.disabled=true;preview.textContent="Despachando escuadrón de intercepción…";
+  try{
+   const result=await api("/api/galaxy/interceptions/launch",{method:"POST",body:JSON.stringify({contactMovementId:contactSelect.value,originPlanetId:originSelect.value,fleet:fleetNow()})});
+   preview.textContent="Intercepción despachada. Llegada estimada: "+new Date(result.arrivesAt).toLocaleString("es-AR")+". Se reservó combustible para ida y regreso.";
+   previewValid=false;await loadFleet();
+  }catch(e){preview.textContent=e.message;launch.disabled=false}
  };
 }
 function renderExplorationControls(){
@@ -565,6 +577,53 @@ async function settleFleetMovements(playerId: string) {
    const fleet=(current.fleet||{}) as Record<string,number>;
    const target=await tx.planet.findUnique({where:{id:current.targetPlanetId}});
    if(!target){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
+   if(current.missionType==="intercept"){
+    const targetMovementId=String((fleet as any)._targetMovementId||"");
+    const attackingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0)) as Record<string,number>;
+    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
+    const returnFleet=async(returnPlayerId:string,homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
+     const alive=Object.fromEntries(Object.entries(ships).filter(([,qty])=>qty>0));
+     if(!Object.keys(alive).length)return;
+     const [home,meeting]=await Promise.all([tx.planet.findUnique({where:{id:homePlanetId},include:{system:true}}),tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})]);
+     if(!home||!meeting||!home.system||!meeting.system){
+      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+      return;
+     }
+     const distance=Math.max(1,Math.hypot(home.system.x-meeting.system.x,home.system.y-meeting.system.y));
+     const speed=Math.min(...Object.keys(alive).map(type=>shipCatalog[type]?.speed||60));
+     const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
+     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+    };
+    if(!defender){
+     await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+     return;
+    }
+    const defenderFleet=(defender.fleet||{}) as Record<string,number>;
+    const power=(ships:Record<string,number>,field:"attack"|"defense")=>Object.entries(ships).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.[field]||0)*Number(qty),0);
+    const attackPower=power(attackingFleet,"attack"),defensePower=power(defenderFleet,"defense");
+    const totalPower=Math.max(1,attackPower+defensePower);
+    const attackerLossRatio=Math.min(.85,defensePower/totalPower*1.2);
+    const defenderLossRatio=Math.min(.95,attackPower/totalPower*1.2);
+    const losses=(ships:Record<string,number>,ratio:number)=>{
+     const lost:Record<string,number>={},survivors:Record<string,number>={};
+     for(const [type,qtyRaw] of Object.entries(ships)){const qty=Math.max(0,Number(qtyRaw)||0),count=Math.min(qty,Math.round(qty*ratio));if(count)lost[type]=count;if(qty-count)survivors[type]=qty-count}
+     return {lost,survivors};
+    };
+    const a=losses(attackingFleet,attackerLossRatio),d=losses(defenderFleet,defenderLossRatio);
+    const attackerWon=attackPower>defensePower;
+    await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,a.survivors);
+    if(attackerWon){
+     await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+     await tx.fleetMovement.update({where:{id:defender.id},data:{status:"intercepted"}});
+    }else{
+     const colonizers=d.survivors.colonizer||0;
+     await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:colonizers>0?"outbound":"failed"}});
+    }
+    await tx.battleReport.create({data:{attackerMovementId:current.id,defenderMovementId:defender.id,attackerPlayerId:playerId,defenderPlayerId:defender.playerId,targetPlanetId:current.targetPlanetId,outcome:attackerWon?"attacker_victory":"defender_holds",attackPower,defensePower,attackerLosses:a.lost,defenderLosses:d.lost}});
+    await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+    return;
+   }
    if(current.missionType==="colonize"){
     if(target.ownerId||target.mainOwnerId||target.habitability<=0){
      for(const [type,qty] of Object.entries(fleet))if(type!=="colonizer"&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
@@ -620,13 +679,49 @@ app.post("/api/galaxy/interceptions/preview",async(req:AuthenticatedRequest,res)
   const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
   const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
   const remainingSeconds=Math.max(0,Math.ceil((contact.arrivesAt.getTime()-now.getTime())/1000));
-  const fuelRequired=Math.ceil(distance*quantity*1.5);
+  const fuelRequired=Math.ceil(distance*quantity*3);
   if(origin.fuel<BigInt(fuelRequired))throw new Error("FUEL_REQUIRED");
   return res.json({canReach:travelSeconds<remainingSeconds,distance,travelSeconds,remainingSeconds,fuelRequired});
  }catch(error){
   const code=error instanceof Error?error.message:"";
   const messages:Record<string,string>={CONTACT_EXPIRED:"El convoy ya no está disponible; actualizá los contactos.",ORIGIN_INVALID:"El planeta de salida no pertenece a tu imperio o no está situado en el mapa.",SHIPS_REQUIRED:"No tenés esa cantidad de naves militares en el planeta elegido.",FUEL_REQUIRED:"El planeta de salida no tiene combustible suficiente para esa intercepción."};
   return res.status(400).json({error:messages[code]??"No se pudo calcular la intercepción."});
+ }
+});
+
+app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({contactMovementId:z.string().min(1),originPlanetId:z.string().min(1),fleet:z.object({fighter:z.number().int().min(0).max(100),corvette:z.number().int().min(0).max(100),frigate:z.number().int().min(0).max(100),cruiser:z.number().int().min(0).max(100)})}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Orden de intercepción inválida."});
+ const selected=Object.entries(parsed.data.fleet).filter(([,qty])=>qty>0) as [string,number][];
+ if(!selected.length)return res.status(400).json({error:"Seleccioná al menos una nave militar."});
+ try{
+  const movement=await prisma.$transaction(async tx=>{
+   const [contact,origin,ships]=await Promise.all([
+    tx.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId!},missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()}},include:{targetPlanet:{include:{system:true}}}}),
+    tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
+    tx.ship.findMany({where:{playerId:req.playerId!,planetId:parsed.data.originPlanetId,shipType:{in:selected.map(([type])=>type)}}})
+   ]);
+   if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
+   if(!origin?.system)throw new Error("ORIGIN_INVALID");
+   for(const [type,qty] of selected)if((ships.find(s=>s.shipType===type)?.quantity??0)<qty)throw new Error("SHIPS_REQUIRED");
+   const distance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));
+   const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
+   const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
+   const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
+   const remainingSeconds=Math.max(0,Math.ceil((contact.arrivesAt.getTime()-Date.now())/1000));
+   if(travelSeconds>=remainingSeconds)throw new Error("TOO_LATE");
+   const fuel=BigInt(Math.ceil(distance*quantity*3));
+   if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
+   for(const [type,qty] of selected)await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
+   await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:contact.targetPlanet.id,missionType:"intercept",fleet:{...parsed.data.fleet,_targetMovementId:contact.id},distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize(movement));
+ }catch(error){
+  const code=error instanceof Error?error.message:"";
+  const messages:Record<string,string>={CONTACT_EXPIRED:"El convoy ya no está disponible; actualizá los contactos.",ORIGIN_INVALID:"El planeta de salida no pertenece a tu imperio o no está situado en el mapa.",SHIPS_REQUIRED:"No tenés suficientes naves militares en el origen.",FUEL_REQUIRED:"No hay combustible suficiente para ida y regreso.",TOO_LATE:"El convoy ya está demasiado cerca de su destino para alcanzarlo."};
+  return res.status(400).json({error:messages[code]??"No se pudo despachar la intercepción."});
  }
 });
 
