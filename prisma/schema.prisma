@@ -18,6 +18,7 @@ model Player {
   ownedPlanets  Planet[] @relation("PlanetOwner")
   researchProgress ResearchProgress[]
   researchJobs ResearchJob[]
+  seasonStandings SeasonStanding[]
 }
 
 model Sector {
