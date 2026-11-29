@@ -38,7 +38,7 @@ Proyecto de juego persistente multijugador. El repositorio conserva la versión 
 - `LEGACY_CLAIM_CODE_HASH`: SHA-256 hexadecimal del código de recuperación aleatorio; nunca guardar el código en esta variable.
 - `LEGACY_CLAIM_EXPIRES_AT`: vencimiento del código en formato ISO 8601.
 
-La ruta `POST /api/telegram/auth/claim-legacy` acepta el código desde una sesión Telegram verificada. El código se compara en tiempo constante, tiene vencimiento configurable, limita a cinco intentos por Telegram cada 15 minutos y la asociación se realiza con una actualización condicional que solo funciona si `telegramId` sigue vacío. El código debe generarse fuera de la aplicación con al menos 32 bytes aleatorios y entregarse únicamente al titular legítimo. No configurar estas variables hasta disponer de un procedimiento fiable para verificar al titular de la cuenta heredada.
+La ruta `POST /api/telegram/auth/claim-legacy` acepta el código desde una sesión Telegram verificada. El código se compara en tiempo constante, tiene vencimiento configurable, limita a cinco intentos por Telegram cada 15 minutos y la asociación se realiza con una actualización condicional que solo funciona si `telegramId` sigue vacío. El código se genera desde un entorno administrativo conectado a la base PostgreSQL existente con `npm run legacy:claim -- Aetheriusar`. El script comprueba que exista exactamente un comandante con ese nombre y que aún no esté vinculado; genera 32 bytes aleatorios, muestra el hash y el vencimiento de 24 horas para configurar como variables privadas de Railway, y muestra el código para entregarlo por un canal privado al titular cuya identidad haya sido verificada por el administrador. Nunca ejecutar el script en un equipo o terminal compartidos ni copiar el código a Git, tickets o canales públicos. La verificación de identidad del titular sigue siendo un paso humano obligatorio: el nombre del comandante no demuestra propiedad.
 
 El webhook todavía debe registrarse en Telegram con `setWebhook`. No se registra automáticamente.
 
@@ -46,7 +46,7 @@ El webhook todavía debe registrarse en Telegram con `setWebhook`. No se registr
 
 La cuenta heredada `Aetheriusar` debe conservarse junto con sus planetas y recursos. No se permite reclamarla únicamente escribiendo el nombre del comandante ni se debe asociar automáticamente al primer Telegram que la solicite.
 
-La vinculación se implementará mediante un mecanismo de recuperación de un solo uso, con vencimiento y verificación segura. Hasta que ese proceso esté implementado y probado, las cuentas antiguas no pueden iniciar sesión mediante Telegram.
+El mecanismo de recuperación ya está implementado en la rama experimental. La emisión del código requiere acceso administrativo a la base de datos y verificación humana del titular; no se habilitará en producción hasta completar ese procedimiento y probarlo.
 
 ## Base de datos y despliegue
 
