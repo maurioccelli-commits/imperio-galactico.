@@ -70,9 +70,9 @@ Se agregó el primer endpoint de identidad para una futura Mini App:
 - El servidor valida la firma HMAC-SHA-256 usando `TELEGRAM_BOT_TOKEN`, comprueba que `auth_date` no tenga más de 10 minutos y devuelve si ese ID de Telegram ya está asociado a un comandante.
 - No se utiliza `initDataUnsafe` como fuente de identidad.
 
-**Estado:** esto todavía no es el bot completo ni una Mini App operativa. No se configuró webhook, botón de apertura, ni URL de Mini App en BotFather. Tampoco se habilitó la vinculación de cuentas heredadas: `Aetheriusar` permanece intacta y no se asigna a nadie automáticamente. El próximo paso es implementar códigos de recuperación de un solo uso para reclamar cuentas antiguas y autorización por propietario antes de habilitar acciones de juego.
+**Estado:** se incorporó una primera pantalla Mini App y el webhook para `/start` y `/help`. Todavía no se registró el webhook en Telegram ni se configuró una URL HTTPS pública para abrir la Mini App. Tampoco se habilitó la vinculación de cuentas heredadas: `Aetheriusar` permanece intacta y no se asigna a nadie automáticamente. El próximo paso es implementar códigos de recuperación de un solo uso para reclamar cuentas antiguas y autorización por propietario antes de habilitar acciones de juego.
 
-No desplegar esta rama en producción todavía. Las rutas de juego y desarrollo existentes siguen sin autenticación y deben permanecer cerradas a jugadores reales.
+No desplegar esta rama en producción todavía. La autenticación y los controles de propietario están en esta rama experimental, pero la vinculación segura de cuentas existentes y la compilación automatizada aún no están verificadas.
 
 ### Variables adicionales para el bot (rama experimental)
 
