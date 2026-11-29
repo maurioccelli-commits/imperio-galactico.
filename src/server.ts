@@ -260,7 +260,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
  function init(){
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(stage.clientWidth,stage.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
    scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x050b17,.012);camera=new THREE.PerspectiveCamera(48,stage.clientWidth/stage.clientHeight,.1,1200);camera.position.copy(cameraGoal);
-   scene.add(new THREE.AmbientLight(0x9bbce8,1.45));const key=new THREE.PointLight(0xffffff,180,500);key.position.set(0,30,20);scene.add(key);
+   scene.add(new THREE.AmbientLight(0x9bbce8,.48));const key=new THREE.PointLight(0xffffff,180,500);key.position.set(0,30,20);scene.add(key);
    root=new THREE.Group();scene.add(root);raycaster=new THREE.Raycaster();
    const starGeo=new THREE.BufferGeometry(),pos=[];for(let i=0;i<1100;i++){pos.push((Math.random()-.5)*500,(Math.random()-.5)*300,(Math.random()-.5)*500)}starGeo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));const dust=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0x9bcaff,size:.65,transparent:true,opacity:.7}));scene.add(dust);
    stage.addEventListener("pointerdown",down);stage.addEventListener("pointermove",move);stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up);stage.addEventListener("wheel",wheel,{passive:false});zoomIn.addEventListener("click",()=>zoom(.72));zoomOut.addEventListener("click",()=>zoom(1.38));window.addEventListener("resize",resize);
@@ -282,7 +282,25 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
   }
   function cloudTexture(){const c=document.createElement("canvas");c.width=512;c.height=256;const x=c.getContext("2d");let seed=481;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};for(let i=0;i<230;i++){const y=rand()*256,h=2+rand()*12;x.globalAlpha=.025+rand()*.12;x.fillStyle="#fff";x.beginPath();x.ellipse(rand()*512,y,20+rand()*100,h,0,0,Math.PI*2);x.fill()}x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;return t}
 
-  function sphere(color,r,detail,type){const mat=new THREE.MeshStandardMaterial({color:type?0xffffff:color,map:type?planetTexture(type):null,roughness:.88,metalness:.02});return new THREE.Mesh(new THREE.SphereGeometry(r,detail||28,detail||20),mat)}
+  function sphere(color,r,detail,type){
+   const mat=new THREE.MeshStandardMaterial({color:type?0xffffff:color,map:type?planetTexture(type):null,roughness:.88,metalness:.02});
+   const geometry=new THREE.SphereGeometry(r,detail||28,detail||20);
+   if(type&&r>3){
+    const pos=geometry.attributes.position,kind=normalizeType(type),amplitude=kind==="gaseoso"?.012:kind==="helado"?.045:kind==="cristalino"?.055:.085;
+    for(let i=0;i<pos.count;i++){
+     const x=pos.getX(i)/r,y=pos.getY(i)/r,z=pos.getZ(i)/r;
+     const broad=Math.sin(x*8.7+y*5.3+z*3.1)*Math.cos(y*9.1-z*4.7)+Math.sin(z*15.2+x*6.4)*.42;
+     const fine=Math.sin(x*31+y*17)*Math.cos(z*27-y*13)*.22;
+     let relief=broad*.55+fine;
+     if(kind==="rocoso"||kind==="volcanico")relief=Math.sign(relief)*Math.pow(Math.abs(relief),.72);
+     const crater=kind==="rocoso"||kind==="volcanico"?Math.max(0,Math.sin(x*19+z*13)*Math.cos(y*21)-.72)*-.65:0;
+     const rr=r*(1+amplitude*(relief+crater));
+     pos.setXYZ(i,x*rr,y*rr,z*rr);
+    }
+    geometry.computeVertexNormals();
+   }
+   return new THREE.Mesh(geometry,mat)
+  }
  function add(obj,meta){obj.userData.galaxy=meta;root.add(obj);objects.push(obj);return obj}
  function label(text,pos){const canvas=document.createElement("canvas");canvas.width=512;canvas.height=96;const c=canvas.getContext("2d");c.font="bold 34px system-ui";c.fillStyle="#dceeff";c.textAlign="center";c.shadowColor="#36a9ff";c.shadowBlur=12;c.fillText(text,256,55);const tex=new THREE.CanvasTexture(canvas);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));sp.position.copy(pos);sp.scale.set(6,1.12,1);root.add(sp);return sp}
  function clear(){while(root.children.length){const o=root.children.pop();if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}}objects=[]}
@@ -308,7 +326,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
    const cloud=new THREE.Mesh(new THREE.SphereGeometry(7.075,96,64),new THREE.MeshLambertMaterial({map:cloudTexture(),transparent:true,opacity:kind==="gaseoso"?.24:.34,depthWrite:false}));cloud.userData.cloudLayer=true;root.add(cloud);
    const atmosphereColor=kind==="helado"?0x9deaff:kind==="volcanico"?0xff7849:kind==="toxico"?0x9ce65b:kind==="gaseoso"?0xffd49b:0x4bbdff;root.add(new THREE.Mesh(new THREE.SphereGeometry(7.22,96,64),new THREE.MeshBasicMaterial({color:atmosphereColor,transparent:true,opacity:.13,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false})));
    if(kind==="gaseoso"){const ring=new THREE.Mesh(new THREE.RingGeometry(9.1,12.2,128),new THREE.MeshBasicMaterial({color:0xd8c39c,transparent:true,opacity:.48,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=Math.PI*.38;ring.rotation.y=.12;root.add(ring)}
-   const light=new THREE.PointLight(0xffffff,125,110);light.position.set(-10,8,12);root.add(light);positionCamera(new THREE.Vector3(0,1.8,21),new THREE.Vector3(0,0,0));
+   const light=new THREE.PointLight(0xffffff,190,110);light.position.set(-13,9,11);root.add(light);positionCamera(new THREE.Vector3(0,1.8,21),new THREE.Vector3(0,0,0));
    const mine=p.ownerId===window.__galaxyPlayerId||p.mainOwnerId===window.__galaxyPlayerId||p.isMainPlanet;
    info.innerHTML=known?("<b>"+esc(p.name)+"</b> · "+esc(names[p.planetType]||p.planetType)+" · Órbita "+p.orbit+"<br>"+(mine?"Mundo bajo control imperial.":"Mundo identificado. Datos de colonización disponibles en la vista clásica.")): "<b>Mundo sin explorar</b><br>Enviá una nave exploradora para conocer sus características.";
   }
