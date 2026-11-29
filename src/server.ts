@@ -425,7 +425,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
     tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
     tx.planet.findUnique({where:{id:parsed.data.targetPlanetId},include:{system:true}}),
     tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:parsed.data.originPlanetId,shipType:"colonizer"}}}),
-    tx.systemDiscovery.findFirst({where:{playerId:req.playerId!,system:{planets:{some:{id:parsed.data.targetPlanetId}}}}}),
+    tx.planetDiscovery.findUnique({where:{playerId_planetId:{playerId:req.playerId!,planetId:parsed.data.targetPlanetId}}}),
     tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId:req.playerId!,technologyId:"advanced_colonization"}}}),
     tx.planet.count({where:{OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]}})
    ]);
