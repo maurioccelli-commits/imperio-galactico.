@@ -15,7 +15,7 @@ export type ResearchDefinition = {
 };
 
 export const researchDefinitions: ResearchDefinition[] = [
-  { id: "metallurgy", name: "Metalurgia avanzada", branch: "Industria", description: "Desarrolla aleaciones más resistentes y habilita técnicas industriales superiores.", labLevel: 1, maxLevel: 5, prerequisites: [], cost: { iron: 500, titanium: 200, crystal: 100, uranium: 0 }, durationSeconds: 600 },
+  { id: "metallurgy", name: "Metalurgia avanzada", branch: "Industria", description: "Reduce un 3% por nivel el costo de construcción de todos los edificios, hasta un 15%.", labLevel: 1, maxLevel: 5, prerequisites: [], cost: { iron: 500, titanium: 200, crystal: 100, uranium: 0 }, durationSeconds: 600 },
   { id: "computing", name: "Computación", branch: "Ciencia", description: "Mejora el procesamiento de datos y abre el camino a tecnologías complejas.", labLevel: 1, maxLevel: 5, prerequisites: [], cost: { iron: 400, titanium: 100, crystal: 250, uranium: 0 }, durationSeconds: 720 },
   { id: "efficient_mining", name: "Extracción eficiente", branch: "Industria", description: "Aumenta un 10% por nivel la producción de las minas de hierro, titanio, uranio y cristal.", labLevel: 2, maxLevel: 5, prerequisites: [{ technologyId: "metallurgy", level: 1 }], cost: { iron: 800, titanium: 250, crystal: 200, uranium: 0 }, durationSeconds: 900 },
   { id: "interstellar_propulsion", name: "Propulsión interestelar", branch: "Exploración", description: "Investiga motores más eficientes para futuras naves y expediciones.", labLevel: 2, maxLevel: 5, prerequisites: [{ technologyId: "computing", level: 1 }], cost: { iron: 1000, titanium: 600, crystal: 300, uranium: 25 }, durationSeconds: 1500 },

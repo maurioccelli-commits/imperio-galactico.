@@ -262,7 +262,17 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
       const activeJobs = await tx.constructionJob.count({ where: { planetId: planet.id, status: "building" } });
       if (activeJobs >= 2) throw new Error("QUEUE_FULL");
 
-      const cost = costForLevel(type, targetLevel)!;
+      const baseCost = costForLevel(type, targetLevel)!;
+      const metallurgy = await tx.researchProgress.findUnique({
+        where: { playerId_technologyId: { playerId: req.playerId!, technologyId: "metallurgy" } }
+      });
+      // Metalurgia avanzada reduce un 3% por nivel el costo de construcción.
+      const discountPercent = Math.min(15, (metallurgy?.level ?? 0) * 3);
+      const cost = {
+        iron: baseCost.iron * BigInt(100 - discountPercent) / 100n,
+        titanium: baseCost.titanium * BigInt(100 - discountPercent) / 100n,
+        crystal: baseCost.crystal * BigInt(100 - discountPercent) / 100n
+      };
       if (planet.iron < cost.iron || planet.titanium < cost.titanium || planet.crystal < cost.crystal) {
         throw new Error("INSUFFICIENT_RESOURCES");
       }
