@@ -58,7 +58,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 </div>
 <div class="view" id="view-buildings"><div class="section-head"><h3>🏗️ Construcciones</h3><span>Infraestructura del planeta</span></div><section class="panel"><div class="building-list" id="buildings-full"></div></section><section class="panel" style="margin-top:12px"><h3>Cola de construcción</h3><div class="jobs" id="jobs-full"></div></section></div>
 <div class="view" id="view-research"><div class="section-head"><h3>🧬 Centro tecnológico</h3><span id="research-lab">Laboratorio —</span></div><div class="notice" id="active-research">Sin investigaciones activas.</div><div class="tech-layout"><section class="tree"><div class="tree-head"><h3>Árbol de investigación</h3><span class="muted" style="font-size:10px">Seleccioná una tecnología</span></div><div id="tree-nodes"></div><div class="tree-legend"><span><i class="dot green"></i>Completada</span><span><i class="dot blue"></i>Disponible</span><span><i class="dot purple"></i>Investigando</span><span><i class="dot"></i>Bloqueada</span></div></section><aside class="detail" id="tech-detail"><div class="detail-icon">🔬</div><h3>Seleccioná una tecnología</h3><p>Explorá las ramas para conocer requisitos, costos y beneficios.</p></aside></div></div>
-<div class="view" id="view-galaxy"><div class="section-head"><h3>🌌 Cartografía estelar</h3><span>Galaxia · Sectores · Sistemas · Mundos</span></div><div class="hero-meta" style="margin-bottom:10px"><span class="chip">✦ 4 sectores</span><span class="chip">☄ 16 sistemas</span><span class="chip">◎ 80 mundos</span></div><section class="galaxy-map"><div class="galaxy3d-toolbar"><button class="ghost" id="galaxy-back" disabled>← Volver</button><span id="galaxy-breadcrumb">Galaxia conocida</span><button class="ghost" id="galaxy-reset">Centrar</button></div><div id="galaxy3d-stage" aria-label="Mapa estelar tridimensional interactivo"><div id="galaxy3d-loading">Preparando visualización 3D…</div></div><div id="galaxy3d-info" class="notice">Seleccioná un sector, sistema o planeta en el mapa 3D.</div><details class="galaxy-legacy"><summary>Vista clásica y accesible</summary><div class="sector-grid" id="sector-grid"><div class="muted">Cartografiando la galaxia…</div></details></section><div class="map-detail"><div class="map-subhead"><h3 id="map-sector-title">Seleccioná un sector</h3><span class="muted" id="map-sector-meta"></span></div><div class="system-grid" id="system-grid"></div><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3 id="map-system-title">Planetas del sistema</h3><span class="muted">Inspección orbital</span></div><div class="planet-grid" id="planet-grid"></div><div id="planet-detail" class="notice">Seleccioná un mundo para conocer sus recursos y condiciones.</div></section></div></div><div class="view" id="view-fleet">
+<div class="view" id="view-galaxy"><div class="section-head"><h3>🌌 Cartografía estelar</h3><span>Galaxia · Sectores · Sistemas · Mundos</span></div><div class="hero-meta" style="margin-bottom:10px"><span class="chip">✦ 4 sectores</span><span class="chip">☄ 16 sistemas</span><span class="chip">◎ 80 mundos</span></div><section class="galaxy-map"><div class="galaxy3d-toolbar"><button class="ghost" id="galaxy-back" disabled>← Volver</button><span id="galaxy-breadcrumb">Galaxia conocida</span><button class="ghost" id="galaxy-reset">Centrar</button></div><div id="galaxy3d-stage" aria-label="Mapa estelar tridimensional interactivo"><div id="galaxy3d-loading">Preparando visualización 3D…</div></div><div id="galaxy3d-info" class="notice">Seleccioná un sector, sistema o planeta en el mapa 3D.</div><details class="galaxy-legacy"><summary>Vista clásica y accesible</summary><div class="sector-grid" id="sector-grid"><div class="muted">Cartografiando la galaxia…</div></div></details></section><div class="map-detail"><div class="map-subhead"><h3 id="map-sector-title">Seleccioná un sector</h3><span class="muted" id="map-sector-meta"></span></div><div class="system-grid" id="system-grid"></div><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3 id="map-system-title">Planetas del sistema</h3><span class="muted">Inspección orbital</span></div><div class="planet-grid" id="planet-grid"></div><div id="planet-detail" class="notice">Seleccioná un mundo para conocer sus recursos y condiciones.</div></section></div></div><div class="view" id="view-fleet">
 <div class="section-head"><h3>🚀 Flota imperial</h3><span>Astillero · Unidades · Exploración</span></div>
 <section class="panel"><div class="map-subhead"><h3>Astillero</h3><span class="muted">Construcción de naves</span></div><div id="shipyard-status" class="muted">Consultando flotas…</div><div class="ship-grid" id="ship-grid"></div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>Unidades estacionadas</h3><span class="muted">Distribución por planeta</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section>
@@ -83,7 +83,7 @@ let planetId=null,mainPlanetId=null,currentPlayerId=null,ownedWorlds=[],lastPlan
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const remaining=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?h+' h '+m+' min':m?m+' min '+r+' s':r+' s'};
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
-function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='research')renderResearch();if(name==='galaxy')loadGalaxy();if(name==='fleet')loadFleet();if(name==='registry')loadRegistry();window.scrollTo({top:0,behavior:'smooth'})}
+function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='research')renderResearch();if(name==='galaxy'){loadGalaxy();requestAnimationFrame(()=>window.__resizeGalaxy3D?.())}if(name==='fleet')loadFleet();if(name==='registry')loadRegistry();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.go)));
 
@@ -144,12 +144,15 @@ function renderExplorationControls(){
   const origins=shipData?.planets||[],sectors=galaxyData?.sectors||[];
   const origin=document.getElementById("explore-origin"),systemSelect=document.getElementById("explore-system"),target=document.getElementById("explore-target");
   const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
+  const previousOrigin=origin.value;
+  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+  if(origins.some(p=>p.id===previousOrigin))origin.value=previousOrigin;
+  const originPlanet=origins.find(p=>p.id===origin.value),originSystemId=originPlanet?.systemId||null;
   const availableSystems=[];
   sectors.forEach(sector=>(sector.systems||[]).forEach(system=>{
     const available=(system.planets||[]).filter(p=>!p.ownerId&&!p.mainOwnerId&&!p.isMainPlanet);
-    if(available.length)availableSystems.push({sector,system,planets:available});
+    if(available.length&&system.id!==originSystemId)availableSystems.push({sector,system,planets:available});
   }));
-  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
   const previousSystem=systemSelect.value;
   systemSelect.innerHTML='<option value="">Seleccioná un sistema</option>'+availableSystems.map(({sector,system,planets})=>'<option value="'+system.id+'">'+esc(sector.name)+' · Sistema '+sector.number+'-'+system.number+' ('+planets.length+' mundos disponibles)</option>').join("");
   if(availableSystems.some(x=>x.system.id===previousSystem))systemSelect.value=previousSystem;
@@ -166,6 +169,7 @@ function renderExplorationControls(){
     target.disabled=false;
   };
   systemSelect.onchange=renderTargetOptions;
+  origin.onchange=renderExplorationControls;
   renderTargetOptions();
   const launch=document.getElementById("launch-exploration");
   launch.disabled=!origins.length||!scouts.length||!availableSystems.length;
@@ -291,14 +295,15 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
    info.innerHTML=known?("<b>"+esc(p.name)+"</b> · "+esc(names[p.planetType]||p.planetType)+" · Órbita "+p.orbit+"<br>"+(mine?"Mundo bajo control imperial.":"Mundo identificado. Datos de colonización disponibles en la vista clásica.")): "<b>Mundo sin explorar</b><br>Enviá una nave exploradora para conocer sus características.";
   }
  }
- function load(){fetch("/api/galaxy/sectors",{headers:auth()}).then(r=>{if(!r.ok)throw Error("No se pudo cargar la cartografía");return r.json()}).then(d=>{data=d;window.__galaxyPlayerId=null;const status=document.getElementById("commander");if(status)window.__galaxyPlayerId=null;renderLevel()}).catch(e=>{loading.style.display="grid";loading.textContent=e.message+" · Consultá la vista clásica."})}
+ function load(){fetch("/api/galaxy/sectors",{headers:auth()}).then(r=>{if(!r.ok)throw Error("No se pudo cargar la cartografía");return r.json()}).then(d=>{data=d;renderLevel();const fallback=document.querySelector(".galaxy-legacy");if(fallback)fallback.open=false}).catch(e=>{loading.style.display="grid";loading.textContent=e.message+" · Se abrió la vista clásica.";const fallback=document.querySelector(".galaxy-legacy");if(fallback)fallback.open=true;info.textContent="No se pudo cargar la cartografía 3D. Usá la vista clásica para continuar."})}
  function choose(hit){const m=hit&&hit.object&&hit.object.userData.galaxy;if(!m)return;if(m.kind==="sector"){sector=m.id;level="sector"}else if(m.kind==="system"){system=m.id;level="system"}else if(m.kind==="planet"){planet=m.id;level="planet"}else if(m.kind==="planetFocus"){return}renderLevel()}
  function down(e){stage.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,moved:false,button:e.button};}
  function move(e){if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){cameraGoal.x-=dx*.035;cameraGoal.y+=dy*.025;drag.x=e.clientX;drag.y=e.clientY;}}
  function up(e){if(!drag)return;const was=drag.moved;drag=null;if(!was){const rect=renderer.domElement.getBoundingClientRect();const pointer=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(objects,false);if(hits.length)choose(hits[0])}}
  function wheel(e){e.preventDefault();const factor=e.deltaY>0?1.12:.89;cameraGoal.sub(targetGoal).multiplyScalar(factor).add(targetGoal);cameraGoal.y=Math.max(1.2,Math.min(150,cameraGoal.y));}
  function goBack(){if(level==="planet")level="system";else if(level==="system")level="sector";else if(level==="sector")level="galaxy";renderLevel()}
- function resize(){if(!renderer)return;const w=stage.clientWidth,h=stage.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
+ function resize(){if(!renderer||!camera)return;const w=stage.clientWidth,h=stage.clientHeight;if(w<=0||h<=0)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
+  window.__resizeGalaxy3D=resize;
  function animate(){frame=requestAnimationFrame(animate);if(!renderer)return;camera.position.lerp(cameraGoal,.075);target.lerp(targetGoal,.075);camera.lookAt(target);if(level==="planet"&&root.children[0])root.children[0].rotation.y+=.0015;renderer.render(scene,camera)}
  document.addEventListener("visibilitychange",function(){if(document.hidden)cancelAnimationFrame(frame);else animate()});
  init();
@@ -391,7 +396,7 @@ app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  const [ships,planets]=await Promise.all([
   prisma.ship.findMany({where:{playerId:req.playerId},include:{planet:{select:{id:true,name:true}}},orderBy:{shipType:"asc"}}),
-  prisma.planet.findMany({where:{OR:[{ownerId:req.playerId},{mainOwnerId:req.playerId}]},select:{id:true,name:true,buildings:true}})
+  prisma.planet.findMany({where:{OR:[{ownerId:req.playerId},{mainOwnerId:req.playerId}]},select:{id:true,name:true,systemId:true,buildings:true}})
  ]);
  res.json(serialize({catalog:Object.entries(shipCatalog).map(([id,s])=>({id,...s,cost:Object.fromEntries(Object.entries(s.cost).map(([k,v])=>[k,v.toString()]))})),ships,planets}));
 });
