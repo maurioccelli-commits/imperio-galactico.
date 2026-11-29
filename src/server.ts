@@ -118,7 +118,7 @@ app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {\n  if (r
 app.get("/api/galaxy/sectors", async (_req, res) => {
   const sectors = await prisma.sector.findMany({
     orderBy: { number: "asc" },
-    include: { systems: { orderBy: { number: "asc" }, include: { planets: true } } }
+    include: { systems: { orderBy: { number: "asc" }, include: { planets: { select: { id: true, name: true, planetType: true, size: true, isMainPlanet: true, systemId: true } } } } }
   });
   res.json(serialize(sectors));
 });
