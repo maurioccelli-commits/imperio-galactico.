@@ -126,9 +126,9 @@ function renderExplorationControls(){
  const origin=document.getElementById("explore-origin"),target=document.getElementById("explore-target");
  const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
- target.innerHTML=systems.map(x=>'<option value="'+x.id+'">'+esc(x.sector?.name||"Sector")+' · '+esc(x.name)+'</option>').join("");
+ target.innerHTML=systems.flatMap(s=>(s.planets||[]).map(p=>'<option value="'+p.id+'">'+esc(s.sector?.name||"Sector")+' · '+esc(s.name)+' · '+esc(p.name)+' (órbita '+p.orbit+')</option>')).join("");
  const launch=document.getElementById("launch-exploration");
- launch.disabled=!origins.length||!scouts.length||!systems.length;
+ launch.disabled=!origins.length||!scouts.length||!systems.some(s=>(s.planets||[]).length);
  document.getElementById("explore-status").textContent=!origins.length?"No tenés planetas propios para organizar expediciones.":!scouts.length?"Necesitás construir naves exploradoras en el astillero.":"Exploradoras disponibles: "+scouts.reduce((n,x)=>n+x.quantity,0)+".";
  launch.onclick=async()=>{
   const planetId=origin.value,targetPlanetId=target.value,quantity=Number(document.getElementById("explore-count").value);
@@ -343,7 +343,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    if(origin.fuel<fuelCost)throw new Error("FUEL_REQUIRED");
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuelCost}}});
-   return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+   return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.systemId,targetPlanetId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
   },{isolationLevel:"Serializable",timeout:15000});
   return res.status(201).json(serialize(mission));
  }catch(error){
