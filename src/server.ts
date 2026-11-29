@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import { z } from "zod";
 import { prisma } from "./db.js";
-import { telegramAuthRouter } from "./telegram-auth.js";
+import { telegramAuthRouter, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 
@@ -12,6 +12,15 @@ app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/telegram/auth", telegramAuthRouter);
 app.use("/api/telegram", telegramBotRouter);
+app.use("/api/dev", (_req, res) => res.status(404).json({ error: "Herramientas de desarrollo deshabilitadas." }));
+app.use("/api", (req, res, next) => {
+  const authorization = req.get("authorization") ?? "";
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return res.status(503).json({ error: "Autenticación de Telegram no configurada." });
+  if (!authorization.startsWith("tma ")) return res.status(401).json({ error: "Autenticación de Telegram requerida." });
+  // La validación criptográfica y la búsqueda del comandante se realizan en el middleware común.
+  return requireLinkedPlayer(req as AuthenticatedRequest, res, next);
+});
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, game: "Imperio Galáctico", version: "0.7.0" });
@@ -85,7 +94,7 @@ app.post("/api/dev/players", async (req, res) => {
   }
 });
 
-app.get("/api/players/search", async (req, res) => {
+app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   const parsed = z.string().trim().min(3).max(24).safeParse(req.query.commanderName);
   if (!parsed.success) return res.status(400).json({ error: "Ingresá un nombre de comandante de entre 3 y 24 caracteres." });
   try {
@@ -148,13 +157,21 @@ app.post("/api/dev/galaxy/generate", async (req, res) => {
   res.status(201).json({ generatedSectorNumbers: numbers, message: "Galaxia de prueba generada." });
 });
 
-app.get("/api/planets/:planetId/economy", async (req, res) => {
+
+async function canAccessPlanet(planetId: string, playerId: string): Promise<boolean> {
+  const count = await prisma.planet.count({
+    where: { id: planetId, OR: [{ mainOwnerId: playerId }, { ownerId: playerId }] }
+  });
+  return count > 0;
+}
+
+app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   res.json(serialize(planet));
 });
 
-app.post("/api/planets/:planetId/buildings", async (req, res) => {
+app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const parsed = z.object({ buildingType: z.string().min(3).max(40) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Tipo de edificio inválido." });
   const type = parsed.data.buildingType;
@@ -214,7 +231,7 @@ app.post("/api/planets/:planetId/buildings", async (req, res) => {
   }
 });
 
-app.get("/api/planets/:planetId/summary", async (req, res) => {
+app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res) => {\n  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   const capacity = storageCapacityFor(planet.buildings);
