@@ -164,14 +164,18 @@ async function canAccessPlanet(planetId: string, playerId: string): Promise<bool
 }
 
 app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res) => {
-  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
+  const planetId = req.params.planetId;
+  if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
+  if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   res.json(serialize(planet));
 });
 
 app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, res) => {
-  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+  const planetId = req.params.planetId;
+  if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
+  if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
   const parsed = z.object({ buildingType: z.string().min(3).max(40) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Tipo de edificio inválido." });
   const type = parsed.data.buildingType;
@@ -180,7 +184,7 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
 
   try {
     const job = await prisma.$transaction(async tx => {
-      const planet = await settlePlanetEconomy(tx, req.params.planetId);
+      const planet = await settlePlanetEconomy(tx, planetId);
       if (!planet) throw new Error("PLANET_NOT_FOUND");
 
       const current = await tx.building.findUnique({
@@ -232,8 +236,10 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
 });
 
 app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res) => {
-  if (!req.playerId || !(await canAccessPlanet(req.params.planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, req.params.planetId));
+  const planetId = req.params.planetId;
+  if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
+  if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
+  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, planetId));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   const capacity = storageCapacityFor(planet.buildings);
   res.json(serialize({
