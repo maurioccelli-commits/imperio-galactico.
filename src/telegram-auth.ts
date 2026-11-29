@@ -34,7 +34,7 @@ function validateInitData(raw: string, botToken: string): TelegramUser | null {
       .map(([key, value]) => `${key}=${value}`)
       .join("\n");
 
-    const secretKey = createHmac("sha256", "WebAppData").update(botToken).digest();
+    const secretKey = createHmac("sha256", botToken).update("WebAppData").digest();
     const expectedHash = createHmac("sha256", secretKey).update(dataCheckString).digest();
     const actualHash = Buffer.from(receivedHash, "hex");
     if (actualHash.length !== expectedHash.length || !timingSafeEqual(actualHash, expectedHash)) return null;
