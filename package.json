@@ -13,7 +13,8 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:deploy": "prisma db push",
-    "test": "npm run build"
+    "test": "npm run build",
+    "legacy:claim": "node scripts/prepare-legacy-claim.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
