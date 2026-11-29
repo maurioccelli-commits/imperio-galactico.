@@ -16,6 +16,8 @@ model Player {
   createdAt     DateTime @default(now())
   mainPlanet    Planet?  @relation("MainPlanet")
   ownedPlanets  Planet[] @relation("PlanetOwner")
+  researchProgress ResearchProgress[]
+  researchJobs ResearchJob[]
 }
 
 model Sector {
@@ -49,6 +51,7 @@ model Planet {
   system              StarSystem?       @relation(fields: [systemId], references: [id])
   buildings           Building[]
   constructionJobs    ConstructionJob[]
+  researchJobs        ResearchJob[]
   iron                BigInt            @default(5000)
   titanium            BigInt            @default(2000)
   uranium             BigInt            @default(500)
@@ -85,4 +88,31 @@ model ConstructionJob {
   status       String   @default("building")
   planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
   @@index([planetId, status, completesAt])
+}
+
+
+model ResearchProgress {
+  id           String   @id @default(cuid())
+  playerId     String
+  technologyId String
+  level        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@unique([playerId, technologyId])
+  @@index([playerId])
+}
+
+model ResearchJob {
+  id           String   @id @default(cuid())
+  playerId     String
+  planetId     String
+  technologyId String
+  targetLevel  Int
+  startedAt    DateTime @default(now())
+  completesAt  DateTime
+  status       String   @default("researching")
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@index([playerId, status, completesAt])
+  @@index([planetId, status])
 }

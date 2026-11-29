@@ -6,6 +6,7 @@ import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type Authenti
 import { telegramBotRouter } from "./telegram-bot.js";
 import { registerTelegramWebhook } from "./telegram-webhook-registration.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
+import { researchDefinitions, researchCost, researchDuration, settleResearch } from "./research.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -38,6 +39,8 @@ button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293
  <section class="card"><h3>Recursos</h3><div class="grid" id="resources"></div></section>
  <section class="card"><h3>Edificios</h3><div id="buildings"></div></section>
  <section class="card"><h3>Construcciones</h3><div id="jobs"></div></section>
+ <section class="card"><h3>Investigación tecnológica</h3><div class="muted">Desarrollá tecnologías para desbloquear nuevas ramas del imperio.</div><div id="research"></div></section>
+ <section class="card"><h3>Investigación tecnológica</h3><div class="muted">Desarrollá tecnologías para desbloquear nuevas ramas del imperio.</div><div id="research"></div></section>
 </section>
 <script>
 const tg=window.Telegram?.WebApp;
@@ -47,6 +50,14 @@ const labels={iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal
 const buildingNames={iron_mine:'Mina de hierro',titanium_mine:'Mina de titanio',uranium_mine:'Mina de uranio',crystal_mine:'Mina de cristal',fuel_refinery:'Refinería',farm:'Granja',power_plant:'Central energética',warehouse:'Almacén',barracks:'Cuartel',laboratory:'Laboratorio',shipyard:'Astillero'};
 const fmt=n=>Number(n||0).toLocaleString('es-AR');
 const remaining=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(seconds/3600);const m=Math.floor((seconds%3600)/60);const s=seconds%60;return h>0?h+' h '+m+' min':m>0?m+' min '+s+' s':s+' s'};
+function updateResearchCountdown(){
+ const el=document.querySelector('[data-research-start]');
+ if(!el)return;
+ const now=Date.now(),start=Number(el.dataset.researchStart),end=Number(el.dataset.researchEnd),duration=Math.max(1,end-start);
+ const bar=el.querySelector('.jobbar>span');if(bar)bar.style.width=Math.max(0,Math.min(100,((now-start)/duration)*100))+'%';
+ const label=el.querySelector('[data-research-countdown]');
+ if(label)label.textContent=now>=end?'Investigación finalizada; actualizando…':remaining(end-now)+' restantes';
+}
 function updateConstructionCountdowns(){
  const now=Date.now();
  document.querySelectorAll('[data-job-start]').forEach(el=>{
@@ -76,7 +87,7 @@ async function refresh(){
  document.getElementById('commander').textContent='Comandante: '+me.player.commanderName;
  if(!me.player.mainPlanet){statusEl.textContent='La cuenta está vinculada, pero no tiene planeta principal.';return}
  const id=me.player.mainPlanet.id;
- const [p,catalog]=await Promise.all([api('/api/planets/'+encodeURIComponent(id)+'/summary'),api('/api/buildings')]);
+ const [p,catalog,research]=await Promise.all([api('/api/planets/'+encodeURIComponent(id)+'/summary'),api('/api/buildings'),api('/api/research')]);
  document.getElementById('planet').textContent=p.name;
  document.getElementById('population').textContent=fmt(p.population)+' habitantes · '+fmt(p.workers)+' trabajadores';
  document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<div class="item"><span class="muted">'+v+'</span><b>'+fmt(p.resources[k])+'</b></div>').join('');
@@ -90,6 +101,23 @@ async function refresh(){
   return '<div class="job" data-job-start="'+start+'" data-job-end="'+end+'"><div class="jobmeta"><b>'+(buildingNames[j.buildingType]||j.buildingType)+'</b><span class="muted">Nivel '+j.targetLevel+'</span></div><div class="jobbar"><span></span></div><div class="muted" data-job-countdown></div><div class="muted">Finalización estimada: '+new Date(end).toLocaleString('es-AR')+'</div></div>';
  }).join(''):'No hay construcciones en curso.';
  updateConstructionCountdowns();
+
+ const researchNames=Object.fromEntries(research.technologies.map(t=>[t.id,t.name]));
+ const active=research.activeJob;
+ const researchEl=document.getElementById('research');
+ const activeHtml=active?'<div class="notice" data-research-start="'+Date.parse(active.startedAt)+'" data-research-end="'+Date.parse(active.completesAt)+'"><b>Investigación en curso: '+(researchNames[active.technologyId]||active.technologyId)+'</b><div class="jobbar"><span></span></div><div class="muted" data-research-countdown></div></div>':'<div class="muted">No hay investigaciones en curso.</div>';
+ researchEl.innerHTML=activeHtml+research.technologies.map(t=>{
+  const costs='Fe: '+fmt(t.nextCost.iron)+' · Ti: '+fmt(t.nextCost.titanium)+' · Cr: '+fmt(t.nextCost.crystal)+' · U: '+fmt(t.nextCost.uranium);
+  const prereq=t.prerequisites.length?'Requisitos: '+t.prerequisites.map(r=>(researchNames[r.technologyId]||r.technologyId)+' nivel '+r.level).join(', '):'Sin requisitos previos';
+  return '<div class="building"><div class="jobmeta"><b>'+t.name+'</b><span class="muted">'+t.branch+'</span></div><div class="muted">'+t.description+'</div><div class="muted">Nivel '+t.level+'/'+t.maxLevel+' · Laboratorio nivel '+t.labLevel+'</div><div class="muted">'+prereq+'</div><div class="muted">Costo siguiente nivel: '+costs+'</div><div class="muted">Duración: '+Math.ceil(t.nextDurationSeconds/60)+' min</div><button data-research="'+t.id+'" '+(t.canStart?'':'disabled')+'>'+(t.level>=t.maxLevel?'Completada':t.canStart?'Investigar':'Bloqueada: '+t.reason)+'</button></div>';
+ }).join('');
+ researchEl.querySelectorAll('button[data-research]').forEach(button=>button.addEventListener('click',async()=>{
+  button.disabled=true;
+  try{await api('/api/research',{method:'POST',body:JSON.stringify({technologyId:button.dataset.research,planetId:id})});await refresh()}
+  catch(e){statusEl.textContent=e.message;button.disabled=false}
+ }));
+ updateResearchCountdown();
+
  statusEl.textContent='Identidad verificada. Sesión de Telegram activa.';
 }
 if(tg){
@@ -287,6 +315,93 @@ app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res)
     buildings: planet.buildings,
     constructionJobs: planet.constructionJobs
   }));
+});
+
+
+app.get("/api/research", async (req: AuthenticatedRequest, res) => {
+  const playerId = req.playerId;
+  if (!playerId) return res.status(401).json({ error: "Sesión no válida." });
+  await prisma.$transaction(tx => settleResearch(tx, playerId));
+  const player = await prisma.player.findUnique({
+    where: { id: playerId },
+    include: { mainPlanet: { include: { buildings: true } }, researchProgress: true,
+      researchJobs: { where: { status: "researching" }, orderBy: { startedAt: "asc" }, take: 1 } }
+  });
+  if (!player) return res.status(404).json({ error: "Comandante no encontrado." });
+  const levels = Object.fromEntries(player.researchProgress.map(item => [item.technologyId, item.level]));
+  const labLevel = player.mainPlanet?.buildings.find(item => item.type === "laboratory")?.level ?? 0;
+  const activeJob = player.researchJobs[0] ?? null;
+  const technologies = researchDefinitions.map(definition => {
+    const level = levels[definition.id] ?? 0;
+    const missing = definition.prerequisites.filter(req => (levels[req.technologyId] ?? 0) < req.level);
+    const cost = researchCost(definition.id, level + 1)!;
+    const unlocked = missing.length === 0 && labLevel >= definition.labLevel;
+    const resources = player.mainPlanet;
+    const enough = !!resources && resources.iron >= cost.iron && resources.titanium >= cost.titanium &&
+      resources.crystal >= cost.crystal && resources.uranium >= cost.uranium;
+    let reason = "";
+    if (level >= definition.maxLevel) reason = "Nivel máximo alcanzado";
+    else if (labLevel < definition.labLevel) reason = "Requiere laboratorio nivel " + definition.labLevel;
+    else if (missing.length) reason = "Requiere " + missing.map(item => researchDefinitions.find(d => d.id === item.technologyId)?.name + " nivel " + item.level).join(" y ");
+    else if (activeJob) reason = "Ya hay una investigación en curso";
+    else if (!enough) reason = "Recursos insuficientes";
+    return { ...definition, level, unlocked, canStart: unlocked && !activeJob && level < definition.maxLevel && enough,
+      reason, nextCost: { iron: cost.iron.toString(), titanium: cost.titanium.toString(), crystal: cost.crystal.toString(), uranium: cost.uranium.toString() },
+      nextDurationSeconds: researchDuration(definition.id, level + 1) };
+  });
+  res.json(serialize({ planetId: player.mainPlanet?.id ?? null, labLevel, technologies, activeJob }));
+});
+
+app.post("/api/research", async (req: AuthenticatedRequest, res) => {
+  const playerId = req.playerId;
+  if (!playerId) return res.status(401).json({ error: "Sesión no válida." });
+  const parsed = z.object({ technologyId: z.string().min(2).max(50), planetId: z.string().min(1) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Solicitud de investigación inválida." });
+  const definition = researchDefinitions.find(item => item.id === parsed.data.technologyId);
+  if (!definition) return res.status(404).json({ error: "Tecnología no encontrada." });
+  try {
+    const job = await prisma.$transaction(async tx => {
+      await settleResearch(tx, playerId);
+      const planet = await tx.planet.findFirst({
+        where: { id: parsed.data.planetId, OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] },
+        include: { buildings: true }
+      });
+      if (!planet) throw new Error("PLANET_FORBIDDEN");
+      const labLevel = planet.buildings.find(item => item.type === "laboratory")?.level ?? 0;
+      if (labLevel < definition.labLevel) throw new Error("LAB_REQUIRED");
+      const active = await tx.researchJob.findFirst({ where: { playerId, status: "researching" } });
+      if (active) throw new Error("RESEARCH_BUSY");
+      const progress = await tx.researchProgress.findMany({ where: { playerId } });
+      const levels = Object.fromEntries(progress.map(item => [item.technologyId, item.level]));
+      if (definition.prerequisites.some(item => (levels[item.technologyId] ?? 0) < item.level)) throw new Error("PREREQUISITES");
+      const targetLevel = (levels[definition.id] ?? 0) + 1;
+      if (targetLevel > definition.maxLevel) throw new Error("MAX_LEVEL");
+      const cost = researchCost(definition.id, targetLevel)!;
+      if (planet.iron < cost.iron || planet.titanium < cost.titanium || planet.crystal < cost.crystal || planet.uranium < cost.uranium) throw new Error("INSUFFICIENT_RESOURCES");
+      await tx.planet.update({ where: { id: planet.id }, data: {
+        iron: { decrement: cost.iron }, titanium: { decrement: cost.titanium },
+        crystal: { decrement: cost.crystal }, uranium: { decrement: cost.uranium }
+      } });
+      const now = new Date();
+      return tx.researchJob.create({ data: {
+        playerId, planetId: planet.id, technologyId: definition.id, targetLevel,
+        startedAt: now, completesAt: new Date(now.getTime() + researchDuration(definition.id, targetLevel) * 1000),
+        status: "researching"
+      } });
+    }, { isolationLevel: "Serializable", timeout: 15000 });
+    return res.status(201).json(serialize(job));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    const messages: Record<string, string> = {
+      PLANET_FORBIDDEN: "No tenés acceso a ese planeta.",
+      LAB_REQUIRED: "El laboratorio no tiene el nivel requerido.",
+      RESEARCH_BUSY: "Ya hay una investigación en curso.",
+      PREREQUISITES: "Todavía no cumplís los requisitos tecnológicos.",
+      MAX_LEVEL: "Esta tecnología alcanzó su nivel máximo.",
+      INSUFFICIENT_RESOURCES: "No hay recursos suficientes para investigar."
+    };
+    return res.status(code === "PLANET_FORBIDDEN" ? 403 : 400).json({ error: messages[code] ?? "No se pudo iniciar la investigación." });
+  }
 });
 
 app.get("/api/buildings", (_req, res) => {
