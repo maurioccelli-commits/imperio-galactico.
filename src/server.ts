@@ -413,7 +413,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
 
 app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
- const parsed=z.object({originPlanetId:z.string().min(1),targetPlanetId:z.string().min(1),colonizers:z.number().int().min(1).max(20),escorts:z.object({fighter:z.number().int().min(0).max(100).default(0),corvette:z.number().int().min(0).max(100).default(0),frigate:z.number().int().min(0).max(100).default(0),cruiser:z.number().int().min(0).max(100).default(0)}).default({})}).safeParse(req.body);
+ const parsed=z.object({originPlanetId:z.string().min(1),targetPlanetId:z.string().min(1),colonizers:z.number().int().min(1).max(20),escorts:z.object({fighter:z.number().int().min(0).max(100).default(0),corvette:z.number().int().min(0).max(100).default(0),frigate:z.number().int().min(0).max(100).default(0),cruiser:z.number().int().min(0).max(100).default(0)}).default({fighter:0,corvette:0,frigate:0,cruiser:0})}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:"Orden de colonización inválida."});
  try{
   const movement=await prisma.$transaction(async tx=>{
