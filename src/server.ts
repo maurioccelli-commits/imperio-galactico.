@@ -20,115 +20,76 @@ app.get("/health", (_req, res) => {
 });
 
 app.get("/", (_req, res) => {
-  res.type("html").send(`<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
-<title>Imperio Galáctico</title>
+  res.type("html").send(\`<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070d1b"><script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<title>Imperio Galáctico · Centro de mando</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{font-family:system-ui;background:#090f1f;color:#eef2ff;max-width:900px;margin:18px auto;padding:0 14px}
-header{padding:12px 0 18px}h1{margin:0;font-size:clamp(26px,5vw,36px)}.muted{color:#aab8d5;font-size:13px}
-.card{background:#141e35;border:1px solid #2b3b5d;border-radius:15px;padding:16px;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px}.item{background:#0c1529;border:1px solid #293958;border-radius:11px;padding:11px}.item b{display:block;font-size:19px;margin-top:5px}
-button{font:inherit;padding:11px 14px;border:0;border-radius:9px;background:#536dfe;color:#fff;width:100%;margin-top:8px}
-button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293958}.job{padding:12px 0;border-bottom:1px solid #293958}.job:last-child{border-bottom:0}.jobbar{height:8px;background:#293958;border-radius:99px;overflow:hidden;margin:8px 0}.jobbar>span{display:block;height:100%;background:#536dfe;border-radius:99px;width:0}.jobmeta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.notice{background:#202d49;padding:12px;border-radius:9px;margin-top:10px}
-</style></head><body>
-<header><h1>🚀 Imperio Galáctico</h1><div class="muted">Centro de mando · acceso seguro por Telegram</div></header>
-<section class="card"><div id="status">Verificando identidad de Telegram…</div></section>
+:root{color-scheme:dark;--bg:#070d1b;--panel:#101b30;--panel2:#14233c;--line:#263b5d;--muted:#91a5c6;--text:#edf4ff;--cyan:#52d8f5;--blue:#6688ff;--green:#63e6b1;--gold:#f4c76b;--red:#ff788e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#1c3761 0%,#0a1428 42%,var(--bg) 78%);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:auto;padding:16px 16px 96px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 2px 18px}.brand{display:flex;align-items:center;gap:11px}.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#1c4770,#172344);border:1px solid #3b6a93;font-size:22px;box-shadow:0 0 28px #36c7ee22}.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:800}.brand h1{font-size:18px;margin:1px 0 0;letter-spacing:.3px}.status{border:1px solid #285a56;background:#102b2b;color:#8af0c5;padding:7px 10px;border-radius:30px;font-size:11px}
+.hero{position:relative;overflow:hidden;border:1px solid #34537a;border-radius:22px;padding:22px;background:linear-gradient(110deg,#172b49ee,#101a31ee 62%,#1c3150dd);box-shadow:0 18px 55px #0005;margin-bottom:14px}.hero:after{content:"";position:absolute;width:230px;height:230px;border-radius:50%;right:2%;top:-45%;background:radial-gradient(circle at 35% 35%,#8ceaff,#3474b9 38%,#17284b 67%,transparent 69%);opacity:.42;filter:blur(1px)}.hero-content{position:relative;z-index:1;max-width:72%}.hero h2{font-size:clamp(23px,4vw,34px);line-height:1.1;margin:6px 0}.hero p{color:#b6c8e3;margin:5px 0}.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.chip{border:1px solid #3a557a;background:#0c1930aa;border-radius:30px;padding:6px 10px;color:#c8d9f3;font-size:11px}
+.section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:23px 2px 10px}.section-head h3{font-size:15px;margin:0}.section-head span{font-size:11px;color:var(--muted)}
+.resources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.resource{background:linear-gradient(145deg,#15243d,#0e192c);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}.resource-top{display:flex;align-items:center;gap:7px;color:#9fb4d5;font-size:11px}.resource-icon{width:27px;height:27px;border-radius:9px;display:grid;place-items:center;background:#243958;color:#9cecff;font-size:15px}.resource strong{display:block;font-size:clamp(15px,2.5vw,20px);margin-top:7px;letter-spacing:.2px;overflow-wrap:anywhere}.resource small{color:#748bab;font-size:10px}
+.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.panel{background:linear-gradient(145deg,#121f35,#0e182a);border:1px solid var(--line);border-radius:17px;padding:15px;min-width:0}.panel h3{font-size:14px;margin:0 0 12px}.building-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.building{background:#0b1628;border:1px solid #243957;border-radius:12px;padding:11px}.building-head{display:flex;align-items:center;gap:8px}.building-icon{font-size:19px}.building b{font-size:12px}.building small{display:block;color:var(--muted);margin-top:3px}.mini-bar,.progress{height:6px;border-radius:20px;background:#263954;overflow:hidden;margin-top:9px}.mini-bar i,.progress i{display:block;height:100%;background:linear-gradient(90deg,#3db8e9,#7c8dff);border-radius:20px}.activity{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #22334e}.activity:last-child{border:0}.activity-icon{width:30px;height:30px;border-radius:10px;background:#1b3451;display:grid;place-items:center;flex:none}.activity b{font-size:12px}.activity small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.nav{position:sticky;bottom:10px;z-index:5;display:flex;gap:6px;padding:7px;background:#0b1425ee;border:1px solid #2a4265;border-radius:16px;backdrop-filter:blur(14px);margin-top:18px;box-shadow:0 12px 35px #0008}.nav button{flex:1;background:transparent;border:0;border-radius:11px;padding:9px 4px;color:#91a5c6;font-size:11px}.nav button.active{background:#1b3456;color:#8eeaff;box-shadow:inset 0 0 0 1px #3d668e}.nav button span{display:block;font-size:17px;margin-bottom:2px}
+.view{display:none}.view.active{display:block}.action{border:1px solid #456da0;background:linear-gradient(120deg,#24507b,#334b91);border-radius:10px;padding:10px 13px;color:white;font-weight:700}.action:disabled{opacity:.4;cursor:not-allowed}.ghost{background:#13233a;border:1px solid #2d4566;border-radius:9px;padding:8px 10px;color:#bcd2ee}.muted{color:var(--muted)}.notice{padding:11px;border-radius:12px;background:#172b46;border:1px solid #34577d;margin:10px 0}
+.tech-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:12px;align-items:start}.tree{background:linear-gradient(150deg,#111f36,#0a1425);border:1px solid var(--line);border-radius:17px;padding:13px;overflow:hidden}.tree-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.tree-head h3{margin:0;font-size:14px}.branch{border:1px solid #263b59;border-radius:13px;padding:10px;margin:9px 0;background:#0b1729}.branch-title{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:8px}.branch-nodes{display:flex;align-items:stretch;gap:7px;flex-wrap:wrap}.tech-node{flex:1 1 125px;min-width:0;text-align:left;border:1px solid #314967;background:#14243b;border-radius:11px;padding:10px;position:relative}.tech-node:focus-visible,.nav button:focus-visible,button:focus-visible{outline:2px solid #8ceaff;outline-offset:2px}.tech-node.selected{border-color:#76ddff;box-shadow:0 0 0 1px #76ddff55,0 0 20px #43bfe522;background:#18304b}.tech-node.locked{opacity:.55}.tech-node.done{border-color:#3d896f}.tech-node.researching{border-color:#b49aff;box-shadow:0 0 18px #a98bff22}.node-icon{font-size:19px}.node-name{display:block;font-weight:750;font-size:11px;margin:4px 0}.node-level{font-size:10px;color:#a9bddb}.node-state{font-size:9px;color:var(--cyan);margin-top:5px}.branch-arrow{text-align:center;color:#526d91;font-size:13px;padding:2px}
+.detail{background:linear-gradient(145deg,#172944,#101b2e);border:1px solid #355174;border-radius:17px;padding:16px;position:sticky;top:10px}.detail-icon{font-size:30px}.detail h3{margin:6px 0 2px;font-size:18px}.detail p{color:#b2c4df;font-size:12px}.detail-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #2a3e5b;font-size:11px}.detail-row span:first-child{color:#8fa6c8}.detail-row b{text-align:right}.costs{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin:12px 0}.cost{background:#0d192b;border:1px solid #283d5b;border-radius:9px;padding:8px;font-size:10px;color:#9eb4d4}.cost b{display:block;color:#e6f1ff;font-size:13px;margin-top:3px}.tree-legend{display:flex;gap:12px;flex-wrap:wrap;color:#91a5c6;font-size:10px;margin-top:12px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#526987}.dot.green{background:#63e6b1}.dot.blue{background:#52d8f5}.dot.purple{background:#b49aff}
+.jobs{display:grid;gap:9px}.job-card{padding:12px;background:#0c182a;border:1px solid #2b4262;border-radius:12px}.job-card b{font-size:12px}.job-card small{color:var(--muted)}.empty{color:var(--muted);font-size:12px;padding:12px 0}
+#status{font-size:11px;color:#8eabc9;text-align:center;padding:5px}
+@media(max-width:720px){.shell{padding:10px 11px 90px}.hero{padding:18px}.hero-content{max-width:78%}.resources{grid-template-columns:repeat(2,minmax(0,1fr))}.layout,.tech-layout{grid-template-columns:1fr}.detail{position:static}.building-list{grid-template-columns:repeat(2,minmax(0,1fr))}.tech-node{flex-basis:calc(50% - 5px)}.top{padding-bottom:12px}}
+@media(min-width:900px){.shell{padding-top:22px}.hero{padding:28px}.branch{padding:12px}.tech-node{padding:12px}}
+</style></head><body><main class="shell">
+<header class="top"><div class="brand"><div class="logo">✦</div><div><div class="eyebrow">Comando imperial</div><h1>IMPERIO GALÁCTICO</h1></div></div><div class="status" id="connection">● CONECTANDO</div></header>
+<div id="status">Verificando identidad de Telegram…</div>
+<section id="login" class="panel" hidden></section>
 <section id="game" hidden>
- <section class="card"><div class="muted" id="commander"></div><h2 id="planet">Planeta principal</h2><div class="muted" id="population"></div></section>
- <section class="card"><h3>Recursos</h3><div class="grid" id="resources"></div></section>
- <section class="card"><h3>Edificios</h3><div id="buildings"></div></section>
- <section class="card"><h3>Construcciones</h3><div id="jobs"></div></section>
- <section class="card"><h3>Investigación tecnológica</h3><div class="muted">Desarrollá tecnologías para desbloquear nuevas ramas del imperio.</div><div id="research"></div></section>
-</section>
+<div class="view active" id="view-home">
+<section class="hero"><div class="hero-content"><div class="eyebrow">Centro de mando · Sector principal</div><h2 id="planet">Capital imperial</h2><p id="commander">Comandante</p><div class="hero-meta"><span class="chip" id="population">Población —</span><span class="chip" id="workers">Trabajadores —</span><span class="chip" id="lab">Laboratorio —</span></div></div></section>
+<div class="section-head"><h3>📡 Estado de recursos</h3><span id="resource-cap">Almacenamiento</span></div><div class="resources" id="resources"></div>
+<div class="section-head"><h3>🏗️ Infraestructura imperial</h3><span>Edificios y niveles</span></div><section class="panel"><div class="building-list" id="buildings"></div></section>
+<div class="layout" style="margin-top:12px"><section class="panel"><h3>⏳ Actividad en curso</h3><div class="jobs" id="jobs"></div></section><section class="panel"><h3>🧭 Próximo objetivo</h3><div id="next-goal" class="activity"><div class="activity-icon">🔬</div><div><b>Desarrollar el imperio</b><small>Consultá el árbol tecnológico para conocer tus próximos avances.</small></div></div><button class="action" style="width:100%;margin-top:9px" data-go="research">Abrir centro tecnológico</button></section></div>
+</div>
+<div class="view" id="view-buildings"><div class="section-head"><h3>🏗️ Construcciones</h3><span>Infraestructura del planeta</span></div><section class="panel"><div class="building-list" id="buildings-full"></div></section><section class="panel" style="margin-top:12px"><h3>Cola de construcción</h3><div class="jobs" id="jobs-full"></div></section></div>
+<div class="view" id="view-research"><div class="section-head"><h3>🧬 Centro tecnológico</h3><span id="research-lab">Laboratorio —</span></div><div class="notice" id="active-research">Sin investigaciones activas.</div><div class="tech-layout"><section class="tree"><div class="tree-head"><h3>Árbol de investigación</h3><span class="muted" style="font-size:10px">Seleccioná una tecnología</span></div><div id="tree-nodes"></div><div class="tree-legend"><span><i class="dot green"></i>Completada</span><span><i class="dot blue"></i>Disponible</span><span><i class="dot purple"></i>Investigando</span><span><i class="dot"></i>Bloqueada</span></div></section><aside class="detail" id="tech-detail"><div class="detail-icon">🔬</div><h3>Seleccioná una tecnología</h3><p>Explorá las ramas para conocer requisitos, costos y beneficios.</p></aside></div></div>
+<div class="view" id="view-activity"><div class="section-head"><h3>📊 Registro del imperio</h3><span>Actividad del planeta</span></div><section class="panel"><h3>Construcciones</h3><div class="jobs" id="activity-jobs"></div></section><section class="panel" style="margin-top:12px"><h3>Investigación</h3><div id="activity-research" class="empty">Sin investigaciones activas.</div></section></div>
+<nav class="nav"><button class="active" data-view="home"><span>⌂</span>Comando</button><button data-view="buildings"><span>▦</span>Edificios</button><button data-view="research"><span>⌘</span>Tecnología</button><button data-view="activity"><span>◷</span>Actividad</button></nav>
+</section></main>
 <script>
-const tg=window.Telegram?.WebApp;
-const statusEl=document.getElementById('status');
+const tg=window.Telegram?.WebApp,statusEl=document.getElementById('status'),loginEl=document.getElementById('login');
 const authHeaders=()=>({Authorization:'tma '+(tg?.initData||''),'content-type':'application/json'});
-const labels={iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal',fuel:'Combustible',food:'Alimentos',credits:'Créditos',energy:'Energía'};
-const buildingNames={iron_mine:'Mina de hierro',titanium_mine:'Mina de titanio',uranium_mine:'Mina de uranio',crystal_mine:'Mina de cristal',fuel_refinery:'Refinería',farm:'Granja',power_plant:'Central energética',warehouse:'Almacén',barracks:'Cuartel',laboratory:'Laboratorio',shipyard:'Astillero'};
 const fmt=n=>Number(n||0).toLocaleString('es-AR');
-const remaining=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(seconds/3600);const m=Math.floor((seconds%3600)/60);const s=seconds%60;return h>0?h+' h '+m+' min':m>0?m+' min '+s+' s':s+' s'};
-function updateResearchCountdown(){
- const el=document.querySelector('[data-research-start]');
- if(!el)return;
- const now=Date.now(),start=Number(el.dataset.researchStart),end=Number(el.dataset.researchEnd),duration=Math.max(1,end-start);
- const bar=el.querySelector('.jobbar>span');if(bar)bar.style.width=Math.max(0,Math.min(100,((now-start)/duration)*100))+'%';
- const label=el.querySelector('[data-research-countdown]');
- if(label)label.textContent=now>=end?'Investigación finalizada; actualizando…':remaining(end-now)+' restantes';
+const labels={iron:['Hierro','⛓'],titanium:['Titanio','◆'],uranium:['Uranio','☢'],crystal:['Cristal','◇'],fuel:['Combustible','◉'],food:['Alimentos','✚'],credits:['Créditos','¤'],energy:['Energía','ϟ']};
+const buildingMeta={iron_mine:['Mina de hierro','⛏'],titanium_mine:['Mina de titanio','◆'],uranium_mine:['Mina de uranio','☢'],crystal_mine:['Mina de cristal','◇'],fuel_refinery:['Refinería','⚗'],farm:['Granja','♧'],power_plant:['Central energética','ϟ'],warehouse:['Almacén','▤'],barracks:['Cuartel','⚔'],laboratory:['Laboratorio','⌘'],shipyard:['Astillero','🚀']};
+const techIcons={metallurgy:'⚒',computing:'⌘',efficient_mining:'⛏',interstellar_propulsion:'🚀',quantum_physics:'✧',imperial_logistics:'▤',planetary_shields:'◈',advanced_colonization:'◎'};
+const branchMeta={'Industria':['INDUSTRIA','#63c9f4'],'Ciencia':['CIENCIA','#b49aff'],'Exploración':['EXPLORACIÓN','#70ddeb'],'Economía':['ECONOMÍA','#7ee0a2'],'Defensa':['DEFENSA','#ffbd70'],'Expansión':['EXPANSIÓN','#ff91b9']};
+const order=['Industria','Ciencia','Exploración','Economía','Defensa','Expansión'];
+let planetId=null,lastPlanet=null,lastResearch=null,selectedTech=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const remaining=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?h+' h '+m+' min':m?m+' min '+r+' s':r+' s'};
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='research')renderResearch();window.scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.go)));
+function renderResources(p){const r=p.resources,cap=Number(p.storage?.standardCapacity||0);document.getElementById('resource-cap').textContent='Capacidad: '+fmt(cap);document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<article class="resource"><div class="resource-top"><span class="resource-icon">'+v[1]+'</span>'+v[0]+'</div><strong>'+fmt(r[k])+'</strong><small>'+(k==='energy'?'Reserva energética':(k==='credits'?'Tesorería imperial':'Existencias'))+'</small></article>').join('')}
+function renderBuildings(p,catalog){const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));const html=catalog.map(b=>{const m=buildingMeta[b.type]||[b.type,'▦'],lv=levels[b.type]||0;return '<article class="building"><div class="building-head"><span class="building-icon">'+m[1]+'</span><b>'+m[0]+'</b></div><small>Nivel '+lv+'</small><div class="mini-bar"><i style="width:'+Math.min(100,lv*5)+'%"></i></div><button class="ghost" style="width:100%;margin-top:9px" data-build="'+esc(b.type)+'">'+(lv?'Mejorar':'Construir')+'</button></article>'}).join('');document.getElementById('buildings').innerHTML=html;document.getElementById('buildings-full').innerHTML=html;document.querySelectorAll('[data-build]').forEach(btn=>btn.addEventListener('click',async()=>{btn.disabled=true;try{await api('/api/planets/'+encodeURIComponent(planetId)+'/buildings',{method:'POST',body:JSON.stringify({buildingType:btn.dataset.build})});await refresh()}catch(e){statusEl.textContent=e.message;btn.disabled=false}}))}
+function jobMarkup(j){const m=buildingMeta[j.buildingType]||[j.buildingType,'▦'];if(j.status==='completed')return '<article class="job-card"><b>'+m[0]+' · Nivel '+j.targetLevel+'</b><br><small>Completado</small></article>';const start=Date.parse(j.startedAt),end=Date.parse(j.completesAt);return '<article class="job-card" data-job-start="'+start+'" data-job-end="'+end+'"><b>'+m[0]+' · Nivel '+j.targetLevel+'</b><div class="progress"><i></i></div><small data-job-time>Calculando…</small></article>'}
+function renderJobs(p){const jobs=p.constructionJobs||[],html=jobs.length?jobs.map(jobMarkup).join(''):'<div class="empty">No hay construcciones registradas.</div>';['jobs','jobs-full','activity-jobs'].forEach(id=>document.getElementById(id).innerHTML=html);tickJobs()}
+function tickJobs(){const now=Date.now();document.querySelectorAll('[data-job-start]').forEach(el=>{const s=Number(el.dataset.jobStart),e=Number(el.dataset.jobEnd),pct=Math.max(0,Math.min(100,(now-s)/Math.max(1,e-s)*100));el.querySelector('.progress i').style.width=pct+'%';el.querySelector('[data-job-time]').textContent=now>=e?'Finalizando…':remaining(e-now)+' restantes'})}
+function renderResearch(){if(!lastResearch)return;const data=lastResearch,techs=data.technologies,active=data.activeJob,names=Object.fromEntries(techs.map(t=>[t.id,t.name]));document.getElementById('research-lab').textContent='Laboratorio nivel '+data.labLevel;document.getElementById('active-research').innerHTML=active?'<b>🧪 Investigando: '+esc(names[active.technologyId]||active.technologyId)+'</b><div class="progress"><i id="research-progress"></i></div><small id="research-time" class="muted"></small>':'No hay investigaciones activas.';
+ if(active){const s=Date.parse(active.startedAt),e=Date.parse(active.completesAt),pct=Math.max(0,Math.min(100,(Date.now()-s)/Math.max(1,e-s)*100));document.getElementById('research-progress').style.width=pct+'%';document.getElementById('research-time').textContent=Date.now()>=e?'Finalizando…':remaining(e-Date.now())+' restantes'}
+ const groups=order.map(branch=>{const list=techs.filter(t=>t.branch===branch);if(!list.length)return '';const meta=branchMeta[branch];return '<section class="branch"><div class="branch-title" style="color:'+meta[1]+'">✦ '+meta[0]+'</div><div class="branch-nodes">'+list.map(t=>{const state=t.level>=t.maxLevel?'done':active?.technologyId===t.id?'researching':t.canStart?'available':'locked';const stateLabel=state==='done'?'COMPLETADA':state==='researching'?'EN INVESTIGACIÓN':state==='available'?'DISPONIBLE':'BLOQUEADA';return '<button class="tech-node '+(state==='locked'?'locked':'')+' '+(state==='done'?'done':'')+' '+(state==='researching'?'researching':'')+' '+(selectedTech===t.id?'selected':'')+'" data-tech="'+t.id+'"><span class="node-icon">'+(techIcons[t.id]||'✧')+'</span><span class="node-name">'+esc(t.name)+'</span><span class="node-level">Nivel '+t.level+'/'+t.maxLevel+'</span><span class="node-state">'+stateLabel+'</span></button>'}).join('')+'</div></section>'}).join('');document.getElementById('tree-nodes').innerHTML=groups;
+ document.querySelectorAll('[data-tech]').forEach(b=>b.addEventListener('click',()=>{selectedTech=b.dataset.tech;renderResearch();renderTechDetail(techs.find(t=>t.id===selectedTech),names)}));
+ const current=techs.find(t=>t.id===selectedTech)||techs.find(t=>t.canStart)||techs[0];if(current){selectedTech=current.id;renderTechDetail(current,names)}
 }
-function updateConstructionCountdowns(){
- const now=Date.now();
- document.querySelectorAll('[data-job-start]').forEach(el=>{
-  const start=Number(el.dataset.jobStart),end=Number(el.dataset.jobEnd),duration=Math.max(1,end-start);
-  const progress=Math.max(0,Math.min(100,((now-start)/duration)*100));
-  const bar=el.querySelector('.jobbar>span');if(bar)bar.style.width=progress+'%';
-  const label=el.querySelector('[data-job-countdown]');
-  if(label)label.textContent=now>=end?'Finalizando…':remaining(end-now)+' restantes';
- });
- updateResearchCountdown();
-}
-async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
-async function refresh(){
- const me=await api('/api/telegram/auth/me');
- if(!me.linked){
-  statusEl.innerHTML='Telegram verificado. Tu cuenta todavía no está vinculada. Si tenés un código de recuperación emitido por el administrador, ingresalo acá. No escribas solamente el nombre del comandante.';
-  const form=document.createElement('form');form.id='legacy-claim-form';
-  form.innerHTML='<label for="legacy-code">Código de recuperación</label><input id="legacy-code" type="password" autocomplete="off" required minlength="40" maxlength="60" style="display:block;width:100%;padding:12px;margin:8px 0;background:#0c1529;color:#eef2ff;border:1px solid #536dfe;border-radius:8px"><button type="submit">Vincular mi cuenta existente</button><div id="claim-result" class="muted" role="status"></div>';
-  statusEl.appendChild(form);
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();const button=form.querySelector('button');const result=document.getElementById('claim-result');const code=document.getElementById('legacy-code').value.trim();button.disabled=true;result.textContent='Verificando código…';
-    try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code})});result.textContent='Cuenta vinculada. Actualizando…';await refresh()}
-    catch(error){result.textContent=error.message;button.disabled=false}
-  });
-  return
-}
- document.getElementById('game').hidden=false;
- document.getElementById('commander').textContent='Comandante: '+me.player.commanderName;
- if(!me.player.mainPlanet){statusEl.textContent='La cuenta está vinculada, pero no tiene planeta principal.';return}
- const id=me.player.mainPlanet.id;
- const [p,catalog,research]=await Promise.all([api('/api/planets/'+encodeURIComponent(id)+'/summary'),api('/api/buildings'),api('/api/research')]);
- document.getElementById('planet').textContent=p.name;
- document.getElementById('population').textContent=fmt(p.population)+' habitantes · '+fmt(p.workers)+' trabajadores';
- document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<div class="item"><span class="muted">'+v+'</span><b>'+fmt(p.resources[k])+'</b></div>').join('');
- const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));
- document.getElementById('buildings').innerHTML=catalog.map(b=>'<div class="building"><b>'+buildingNames[b.type]+'</b><div class="muted">Nivel '+(levels[b.type]||0)+'</div><button data-type="'+b.type+'">'+(levels[b.type]?'Mejorar':'Construir')+'</button></div>').join('');
- document.querySelectorAll('#buildings button').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/planets/'+encodeURIComponent(id)+'/buildings',{method:'POST',body:JSON.stringify({buildingType:button.dataset.type})});await refresh()}catch(e){statusEl.textContent=e.message;button.disabled=false}}));
- const jobs=p.constructionJobs||[];
- document.getElementById('jobs').innerHTML=jobs.length?jobs.map(j=>{
-  if(j.status==='completed')return '<div class="job"><b>'+(buildingNames[j.buildingType]||j.buildingType)+'</b><div class="muted">Nivel '+j.targetLevel+' · <strong>Completado</strong></div></div>';
-  const start=Date.parse(j.startedAt),end=Date.parse(j.completesAt);
-  return '<div class="job" data-job-start="'+start+'" data-job-end="'+end+'"><div class="jobmeta"><b>'+(buildingNames[j.buildingType]||j.buildingType)+'</b><span class="muted">Nivel '+j.targetLevel+'</span></div><div class="jobbar"><span></span></div><div class="muted" data-job-countdown></div><div class="muted">Finalización estimada: '+new Date(end).toLocaleString('es-AR')+'</div></div>';
- }).join(''):'No hay construcciones en curso.';
- updateConstructionCountdowns();
-
- const researchNames=Object.fromEntries(research.technologies.map(t=>[t.id,t.name]));
- const active=research.activeJob;
- const researchEl=document.getElementById('research');
- const activeHtml=active?'<div class="notice" data-research-start="'+Date.parse(active.startedAt)+'" data-research-end="'+Date.parse(active.completesAt)+'"><b>Investigación en curso: '+(researchNames[active.technologyId]||active.technologyId)+'</b><div class="jobbar"><span></span></div><div class="muted" data-research-countdown></div></div>':'<div class="muted">No hay investigaciones en curso.</div>';
- researchEl.innerHTML=activeHtml+research.technologies.map(t=>{
-  const costs='Fe: '+fmt(t.nextCost.iron)+' · Ti: '+fmt(t.nextCost.titanium)+' · Cr: '+fmt(t.nextCost.crystal)+' · U: '+fmt(t.nextCost.uranium);
-  const prereq=t.prerequisites.length?'Requisitos: '+t.prerequisites.map(r=>(researchNames[r.technologyId]||r.technologyId)+' nivel '+r.level).join(', '):'Sin requisitos previos';
-  return '<div class="building"><div class="jobmeta"><b>'+t.name+'</b><span class="muted">'+t.branch+'</span></div><div class="muted">'+t.description+'</div><div class="muted">Nivel '+t.level+'/'+t.maxLevel+' · Laboratorio nivel '+t.labLevel+'</div><div class="muted">'+prereq+'</div><div class="muted">Costo siguiente nivel: '+costs+'</div><div class="muted">Duración: '+Math.ceil(t.nextDurationSeconds/60)+' min</div><button data-research="'+t.id+'" '+(t.canStart?'':'disabled')+'>'+(t.level>=t.maxLevel?'Completada':t.canStart?'Investigar':'Bloqueada: '+t.reason)+'</button></div>';
- }).join('');
- researchEl.querySelectorAll('button[data-research]').forEach(button=>button.addEventListener('click',async()=>{
-  button.disabled=true;
-  try{await api('/api/research',{method:'POST',body:JSON.stringify({technologyId:button.dataset.research,planetId:id})});await refresh()}
-  catch(e){statusEl.textContent=e.message;button.disabled=false}
- }));
- updateResearchCountdown();
-
- statusEl.textContent='Identidad verificada. Sesión de Telegram activa.';
-}
-if(tg){
- tg.ready();tg.expand();
- refresh().catch(e=>statusEl.textContent=e.message);
- setInterval(updateConstructionCountdowns,1000);
- setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000);
-}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
-</script></body></html>`);
+function renderTechDetail(t,names){if(!t)return;const prereq=t.prerequisites.length?t.prerequisites.map(r=>(names[r.technologyId]||r.technologyId)+' nivel '+r.level).join(' · '):'Sin requisitos previos';const c=t.nextCost;const costs=[['Hierro',c.iron],['Titanio',c.titanium],['Cristal',c.crystal],['Uranio',c.uranium]].map(x=>'<div class="cost">'+x[0]+'<b>'+fmt(x[1])+'</b></div>').join('');const active=lastResearch.activeJob,ownActive=active?.technologyId===t.id;const action=t.level>=t.maxLevel?'<button class="action" disabled style="width:100%">Nivel máximo alcanzado</button>':ownActive?'<button class="action" disabled style="width:100%">Investigación en curso</button>':t.canStart?'<button class="action" id="start-research" style="width:100%">Iniciar investigación</button>':'<button class="action" disabled style="width:100%">'+esc(t.reason||'Requisitos pendientes')+'</button>';document.getElementById('tech-detail').innerHTML='<div class="detail-icon">'+(techIcons[t.id]||'✧')+'</div><div class="eyebrow">'+esc(t.branch)+'</div><h3>'+esc(t.name)+'</h3><p>'+esc(t.description)+'</p><div class="detail-row"><span>Progreso</span><b>Nivel '+t.level+' / '+t.maxLevel+'</b></div><div class="progress"><i style="width:'+(t.level/t.maxLevel*100)+'%"></i></div><div class="detail-row"><span>Laboratorio requerido</span><b>Nivel '+t.labLevel+'</b></div><div class="detail-row"><span>Requisitos previos</span><b>'+esc(prereq)+'</b></div><div class="detail-row"><span>Tiempo estimado</span><b>'+Math.ceil(t.nextDurationSeconds/60)+' min</b></div><div class="eyebrow" style="margin-top:13px">Costo del siguiente nivel</div><div class="costs">'+costs+'</div>'+action;
+ const start=document.getElementById('start-research');if(start)start.addEventListener('click',async()=>{start.disabled=true;start.textContent='Iniciando…';try{await api('/api/research',{method:'POST',body:JSON.stringify({technologyId:t.id,planetId})});await refresh()}catch(e){statusEl.textContent=e.message;start.disabled=false;start.textContent='Iniciar investigación'}})}
+async function refresh(){const me=await api('/api/telegram/auth/me');if(!me.linked){document.getElementById('game').hidden=true;loginEl.hidden=false;loginEl.innerHTML='<h3>Vincular comandante</h3><p class="muted">Telegram está verificado, pero esta cuenta todavía no está vinculada.</p><form id="claim-form"><label>Código de recuperación</label><input id="claim-code" type="password" required minlength="40" maxlength="60" autocomplete="off" style="display:block;width:100%;padding:12px;margin:8px 0;background:#091426;color:white;border:1px solid #456da0;border-radius:8px"><button class="action">Vincular cuenta existente</button><p id="claim-result" class="muted"></p></form>';document.getElementById('claim-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),o=document.getElementById('claim-result');b.disabled=true;o.textContent='Verificando…';try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code:document.getElementById('claim-code').value.trim()})});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});return}
+ loginEl.hidden=true;document.getElementById('game').hidden=false;if(!me.player.mainPlanet){statusEl.textContent='La cuenta no tiene planeta principal.';return}planetId=me.player.mainPlanet.id;const [p,catalog,research]=await Promise.all([api('/api/planets/'+encodeURIComponent(planetId)+'/summary'),api('/api/buildings'),api('/api/research')]);lastPlanet=p;lastResearch=research;document.getElementById('planet').textContent=p.name;document.getElementById('commander').textContent='COMANDANTE · '+me.player.commanderName;document.getElementById('population').textContent=fmt(p.population)+' habitantes';document.getElementById('workers').textContent=fmt(p.workers)+' trabajadores';document.getElementById('lab').textContent='Laboratorio nivel '+research.labLevel;renderResources(p);renderBuildings(p,catalog);renderJobs(p);renderResearch();document.getElementById('activity-research').textContent=research.activeJob?'Investigación en curso: '+(research.technologies.find(t=>t.id===research.activeJob.technologyId)?.name||research.activeJob.technologyId):'No hay investigaciones activas.';document.getElementById('connection').textContent='● TELEGRAM CONECTADO';statusEl.textContent='Sesión imperial segura · datos actualizados'}
+if(tg){tg.ready();tg.expand();refresh().catch(e=>{statusEl.textContent=e.message;document.getElementById('connection').textContent='● ERROR DE CONEXIÓN'});setInterval(tickJobs,1000);setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
+</script></body></html>\`);
 });
-
 const createPlayerSchema = z.object({ commanderName: z.string().trim().min(3).max(24) });
 
 app.post("/api/dev/players", async (req, res) => {
