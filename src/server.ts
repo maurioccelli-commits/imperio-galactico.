@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
+import { registerTelegramWebhook } from "./telegram-webhook-registration.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 
 const app = express();
@@ -278,4 +279,7 @@ function serialize(value: unknown): unknown {
 }
 
 const port = Number(process.env.PORT ?? 3000);
-app.listen(port, "0.0.0.0", () => console.log(`Imperio Galáctico API escuchando en :${port}`));
+app.listen(port, "0.0.0.0", () => {
+  console.log(`Imperio Galáctico API escuchando en :${port}`);
+  void registerTelegramWebhook();
+});
