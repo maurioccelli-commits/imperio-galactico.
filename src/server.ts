@@ -48,7 +48,18 @@ const fmt=n=>Number(n||0).toLocaleString('es-AR');
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
 async function refresh(){
  const me=await api('/api/telegram/auth/me');
- if(!me.linked){statusEl.textContent='Telegram verificado. Esta cuenta todavía no está vinculada a un comandante. No crees otra cuenta: la vinculación segura de cuentas existentes se habilitará en el siguiente paso.';return}
+ if(!me.linked){
+  statusEl.innerHTML='Telegram verificado. Tu cuenta todavía no está vinculada. Si tenés un código de recuperación emitido por el administrador, ingresalo acá. No escribas solamente el nombre del comandante.';
+  const form=document.createElement('form');form.id='legacy-claim-form';
+  form.innerHTML='<label for="legacy-code">Código de recuperación</label><input id="legacy-code" type="password" autocomplete="off" required minlength="40" maxlength="60" style="display:block;width:100%;padding:12px;margin:8px 0;background:#0c1529;color:#eef2ff;border:1px solid #536dfe;border-radius:8px"><button type="submit">Vincular mi cuenta existente</button><div id="claim-result" class="muted" role="status"></div>';
+  statusEl.appendChild(form);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const button=form.querySelector('button');const result=document.getElementById('claim-result');const code=document.getElementById('legacy-code').value.trim();button.disabled=true;result.textContent='Verificando código…';
+    try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code})});result.textContent='Cuenta vinculada. Actualizando…';await refresh()}
+    catch(error){result.textContent=error.message;button.disabled=false}
+  });
+  return
+}
  document.getElementById('game').hidden=false;
  document.getElementById('commander').textContent='Comandante: '+me.player.commanderName;
  if(!me.player.mainPlanet){statusEl.textContent='La cuenta está vinculada, pero no tiene planeta principal.';return}
