@@ -116,7 +116,7 @@ function renderShipyard(){
 async function loadFleet(){
  try{
   const [ships,missions,movements,galaxy]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/sectors")]);
-  shipData=ships;galaxyData=galaxy;renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderExplorationControls();renderMovementControls();
+  shipData=ships;galaxyData=galaxy;renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderExplorationControls();renderMovementControls(missions);
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
 }
 function renderExplorationControls(){
@@ -136,14 +136,14 @@ function renderExplorationControls(){
  };
 }
 
-function renderMovementControls(){
+function renderMovementControls(missionData){
  const planets=shipData?.planets||[],systems=(galaxyData?.sectors||[]).flatMap(s=>s.systems||[]);
  const origin=document.getElementById("move-origin"),target=document.getElementById("move-target"),type=document.getElementById("move-type");
  origin.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
  target.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
  type.innerHTML=(shipData?.catalog||[]).map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("");
  document.getElementById("launch-movement").onclick=async()=>{const button=document.getElementById("launch-movement");button.disabled=true;try{const result=await api("/api/galaxy/move",{method:"POST",body:JSON.stringify({originPlanetId:origin.value,targetPlanetId:target.value,shipType:type.value,quantity:Number(document.getElementById("move-count").value)})});document.getElementById("move-status").textContent="Flota en camino. Llegada: "+new Date(result.arrivesAt).toLocaleString("es-AR");await loadFleet()}catch(e){document.getElementById("move-status").textContent=e.message}finally{button.disabled=false}};
- const ownSystems=new Set((shipData?.discoveries||[]).map(x=>x.systemId));
+ const ownSystems=new Set((missionData?.discoveries||[]).map(x=>x.systemId));
  const planetsInMap=systems.flatMap(s=>s.planets.map(p=>({...p,systemName:s.name,sectorName:s.sector?.name,systemId:s.id})));
  const colonyTargets=planetsInMap.filter(p=>!p.ownerId&&!p.mainOwnerId&&!p.isMainPlanet&&p.habitability>0&&ownSystems.has(p.systemId));
  const co=document.getElementById("colony-origin"),ct=document.getElementById("colony-target");
