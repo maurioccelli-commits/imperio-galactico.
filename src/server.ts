@@ -40,7 +40,6 @@ button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293
  <section class="card"><h3>Edificios</h3><div id="buildings"></div></section>
  <section class="card"><h3>Construcciones</h3><div id="jobs"></div></section>
  <section class="card"><h3>Investigación tecnológica</h3><div class="muted">Desarrollá tecnologías para desbloquear nuevas ramas del imperio.</div><div id="research"></div></section>
- <section class="card"><h3>Investigación tecnológica</h3><div class="muted">Desarrollá tecnologías para desbloquear nuevas ramas del imperio.</div><div id="research"></div></section>
 </section>
 <script>
 const tg=window.Telegram?.WebApp;
