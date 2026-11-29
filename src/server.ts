@@ -50,7 +50,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section id="login" class="panel" hidden></section>
 <section id="game" hidden>
 <div class="view active" id="view-home">
-<section class="hero"><div class="hero-content"><div class="eyebrow">Centro de mando · Sector principal</div><h2 id="planet">Capital imperial</h2><button class="ghost" id="return-capital" style="margin:5px 0 8px" hidden>↩ Volver a la capital</button><p id="commander">Comandante</p><div class="hero-meta"><span class="chip" id="population">Población —</span><span class="chip" id="workers">Trabajadores —</span><span class="chip" id="lab">Laboratorio —</span></div></div></section>
+<section class="hero"><div class="hero-content"><div class="eyebrow">Centro de mando · Sector principal</div><h2 id="planet">Capital imperial</h2><button class="ghost" id="return-capital" style="margin:5px 0 8px" hidden>↩ Volver a la capital</button><button class="ghost" id="rename-world" style="margin:5px 0 8px">✎ Renombrar mundo</button><p id="commander">Comandante</p><div class="hero-meta"><span class="chip" id="population">Población —</span><span class="chip" id="workers">Trabajadores —</span><span class="chip" id="lab">Laboratorio —</span></div></div></section>
 <div class="section-head"><h3>🪐 Mis mundos</h3><span id="owned-world-count">Imperio</span></div><section class="panel"><div id="owned-worlds" class="world-grid"><div class="empty">Cargando mundos imperiales…</div></div></section>
 <div class="section-head"><h3>📡 Estado de recursos</h3><span id="resource-cap">Almacenamiento</span></div><div class="resources" id="resources"></div>
 <div class="section-head"><h3>🏗️ Infraestructura imperial</h3><span>Edificios y niveles</span></div><section class="panel"><div class="building-list" id="buildings"></div></section>
@@ -89,7 +89,8 @@ document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=
 const starIcons={amarilla:"☀️",azul:"🔵",roja:"🔴",binaria:"☀️☀️",neutron:"✴️"};
 function loadGalaxy(){api("/api/galaxy/movements").then(()=>Promise.all([api("/api/galaxy/sectors"),api("/api/galaxy/ships"),api("/api/galaxy/missions")])).then(([g,s,m])=>{galaxyData=g;shipData=s;planetDiscoveries=m.planetDiscoveries||[];renderGalaxy();renderShipyard()}).catch(e=>{document.getElementById("sector-grid").innerHTML='<div class="empty">'+esc(e.message)+'</div>'})}
 async function loadOwnedWorlds(){const root=document.getElementById("owned-worlds");try{const data=await api("/api/players/"+encodeURIComponent(currentPlayerId));ownedWorlds=(data.ownedPlanets||[]).filter(p=>p.ownerId===currentPlayerId||p.mainOwnerId===currentPlayerId||p.id===mainPlanetId);if(!ownedWorlds.some(p=>p.id===mainPlanetId)&&data.mainPlanet)ownedWorlds.unshift(data.mainPlanet);ownedWorlds.sort((a,b)=>a.id===mainPlanetId?-1:b.id===mainPlanetId?1:String(a.name).localeCompare(String(b.name)));document.getElementById("owned-world-count").textContent=ownedWorlds.length+" mundos";root.innerHTML=ownedWorlds.length?ownedWorlds.map(p=>'<button class="world-card '+(p.id===planetId?"active":"")+'" data-world="'+esc(p.id)+'"><span class="world-role">'+(p.id===mainPlanetId?"Capital imperial":"Colonia")+'</span><b>🪐 '+esc(p.name)+'</b><small>'+esc(p.planetType||"Mundo")+' · '+esc(p.size||"")+'</small><small>'+(p.id===planetId?"● Centro de mando abierto":"Abrir centro de mando")+'</small></button>').join(""):'<div class="empty">Todavía no hay mundos bajo tu control.</div>';root.querySelectorAll("[data-world]").forEach(b=>b.addEventListener("click",()=>openOwnedPlanet(b.dataset.world)))}catch(e){root.innerHTML='<div class="empty">'+esc(e.message)+'</div>'}}
-async function openOwnedPlanet(id){planetId=id;showView("home");statusEl.textContent="Abriendo centro de mando del planeta…";try{await refresh();statusEl.textContent="Centro de mando actualizado."}catch(e){statusEl.textContent=e.message}}\nfunction renderGalaxy(){
+async function openOwnedPlanet(id){planetId=id;showView("home");statusEl.textContent="Abriendo centro de mando del planeta…";try{await refresh();statusEl.textContent="Centro de mando actualizado."}catch(e){statusEl.textContent=e.message}}
+async function renameCurrentWorld(){const current=lastPlanet;if(!current)return;const value=window.prompt("Nuevo nombre para este mundo (3 a 24 caracteres):",current.name);if(value===null)return;const name=value.trim();if(name.length<3||name.length>24){statusEl.textContent="El nombre debe tener entre 3 y 24 caracteres.";return}const button=document.getElementById("rename-world");button.disabled=true;try{await api("/api/planets/"+encodeURIComponent(planetId)+"/rename",{method:"POST",body:JSON.stringify({name})});statusEl.textContent="Mundo renombrado correctamente.";await refresh();loadGalaxy()}catch(e){statusEl.textContent=e.message}finally{button.disabled=false}}\nfunction renderGalaxy(){
  if(!galaxyData)return;const sectors=galaxyData.sectors||[],catalog=galaxyData.planetCatalog||{};
  if(!selectedSector||!sectors.some(s=>s.id===selectedSector))selectedSector=sectors[0]?.id;
  document.getElementById("sector-grid").innerHTML=sectors.map(s=>'<button class="sector-card '+(s.id===selectedSector?"selected":"")+'" data-sector="'+s.id+'"><b>✦ '+esc(s.name)+'</b><small>Sector '+s.number+' · '+s.systems.length+' sistemas</small></button>').join("");
@@ -221,7 +222,7 @@ async function loadRegistry(){
  }catch(e){root.innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
 }
 async function refresh(){const me=await api('/api/telegram/auth/me');if(!me.linked){document.getElementById('game').hidden=true;loginEl.hidden=false;loginEl.innerHTML='<h3>Vincular comandante</h3><p class="muted">Telegram está verificado, pero esta cuenta todavía no está vinculada.</p><form id="claim-form"><label>Código de recuperación</label><input id="claim-code" type="password" required minlength="40" maxlength="60" autocomplete="off" style="display:block;width:100%;padding:12px;margin:8px 0;background:#091426;color:white;border:1px solid #456da0;border-radius:8px"><button class="action">Vincular cuenta existente</button><p id="claim-result" class="muted"></p></form>';document.getElementById('claim-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),o=document.getElementById('claim-result');b.disabled=true;o.textContent='Verificando…';try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code:document.getElementById('claim-code').value.trim()})});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});return}
- loginEl.hidden=true;document.getElementById('game').hidden=false;if(!me.player.mainPlanet){statusEl.textContent='La cuenta no tiene planeta principal.';return}currentPlayerId=me.player.id;mainPlanetId=me.player.mainPlanet.id;if(!planetId)planetId=mainPlanetId;loadOwnedWorlds();const [p,catalog,research,season]=await Promise.all([api('/api/planets/'+encodeURIComponent(planetId)+'/summary'),api('/api/buildings'),api('/api/research'),api('/api/season')]);lastPlanet=p;lastResearch=research;renderSeason(season);document.getElementById('planet').textContent=p.name;const returnCapital=document.getElementById('return-capital');returnCapital.hidden=planetId===mainPlanetId;returnCapital.onclick=()=>openOwnedPlanet(mainPlanetId);document.getElementById('commander').textContent='COMANDANTE · '+me.player.commanderName;document.getElementById('population').textContent=fmt(p.population)+' habitantes';document.getElementById('workers').textContent=fmt(p.workers)+' trabajadores';document.getElementById('lab').textContent='Laboratorio nivel '+research.labLevel;renderResources(p);renderBuildings(p,catalog);renderJobs(p);renderResearch();document.getElementById('connection').textContent='● TELEGRAM CONECTADO';statusEl.textContent='Sesión imperial segura · datos actualizados'}
+ loginEl.hidden=true;document.getElementById('game').hidden=false;if(!me.player.mainPlanet){statusEl.textContent='La cuenta no tiene planeta principal.';return}currentPlayerId=me.player.id;mainPlanetId=me.player.mainPlanet.id;if(!planetId)planetId=mainPlanetId;loadOwnedWorlds();const [p,catalog,research,season]=await Promise.all([api('/api/planets/'+encodeURIComponent(planetId)+'/summary'),api('/api/buildings'),api('/api/research'),api('/api/season')]);lastPlanet=p;lastResearch=research;renderSeason(season);document.getElementById('planet').textContent=p.name;const returnCapital=document.getElementById('return-capital');returnCapital.hidden=planetId===mainPlanetId;returnCapital.onclick=()=>openOwnedPlanet(mainPlanetId);const renameWorld=document.getElementById('rename-world');renameWorld.onclick=renameCurrentWorld;document.getElementById('commander').textContent='COMANDANTE · '+me.player.commanderName;document.getElementById('population').textContent=fmt(p.population)+' habitantes';document.getElementById('workers').textContent=fmt(p.workers)+' trabajadores';document.getElementById('lab').textContent='Laboratorio nivel '+research.labLevel;renderResources(p);renderBuildings(p,catalog);renderJobs(p);renderResearch();document.getElementById('connection').textContent='● TELEGRAM CONECTADO';statusEl.textContent='Sesión imperial segura · datos actualizados'}
 if(tg){tg.ready();tg.expand();refresh().catch(e=>{statusEl.textContent=e.message;document.getElementById('connection').textContent='● ERROR DE CONEXIÓN'});setInterval(tickJobs,1000);setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
 </script></body></html>`);
 });
@@ -270,6 +271,32 @@ app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {
   const player = await prisma.player.findUnique({ where: { id: req.params.id }, include: { mainPlanet: true, ownedPlanets: true } });
   if (!player) return res.status(404).json({ error: "Jugador no encontrado" });
   res.json(serialize(player));
+});
+
+app.post("/api/planets/:id/rename", async (req: AuthenticatedRequest, res) => {
+  if (!req.playerId) return res.status(401).json({ error: "Sesión no válida." });
+  const parsed = z.object({ name: z.string().trim().min(3).max(24) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "El nombre debe tener entre 3 y 24 caracteres." });
+  try {
+    const planet = await prisma.planet.findFirst({
+      where: { id: req.params.id, OR: [{ ownerId: req.playerId }, { mainOwnerId: req.playerId }] }
+    });
+    if (!planet) return res.status(404).json({ error: "Ese mundo no pertenece a tu imperio." });
+    const duplicate = await prisma.planet.findFirst({
+      where: {
+        id: { not: planet.id },
+        name: { equals: parsed.data.name, mode: "insensitive" },
+        OR: [{ ownerId: req.playerId }, { mainOwnerId: req.playerId }]
+      },
+      select: { id: true }
+    });
+    if (duplicate) return res.status(409).json({ error: "Ya tenés otro mundo con ese nombre. Elegí uno diferente." });
+    const updated = await prisma.planet.update({ where: { id: planet.id }, data: { name: parsed.data.name } });
+    return res.json(serialize(updated));
+  } catch (error) {
+    console.error("No se pudo renombrar el mundo:", error);
+    return res.status(500).json({ error: "No se pudo guardar el nuevo nombre del mundo." });
+  }
 });
 
 app.get("/api/galaxy/sectors", async (req:AuthenticatedRequest, res) => {
