@@ -1,6 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
-import { z } from "zod";
 import { prisma } from "./db.js";
 
 type TelegramUser = { id: number; first_name?: string; last_name?: string; username?: string };
