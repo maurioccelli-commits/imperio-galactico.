@@ -10,6 +10,8 @@ datasource db {
 model Player {
   id            String   @id @default(cuid())
   telegramId    String?  @unique
+  legacyClaimTokenHash String?
+  legacyClaimExpiresAt DateTime?
   commanderName String
   createdAt     DateTime @default(now())
   mainPlanet    Planet?  @relation("MainPlanet")
