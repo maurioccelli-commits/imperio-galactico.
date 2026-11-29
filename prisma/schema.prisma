@@ -25,6 +25,7 @@ model Player {
   planetDiscoveries PlanetDiscovery[]
   testGrants TestGrant[]
   fleetMovements FleetMovement[]
+  hyperlanes HyperlaneRoute[]
 }
 
 model Sector {
@@ -49,6 +50,8 @@ model StarSystem {
   x Float @default(0)
   y Float @default(0)
   starType String @default("amarilla")
+  hyperlanesFrom HyperlaneRoute[] @relation("HyperlaneFrom")
+  hyperlanesTo HyperlaneRoute[] @relation("HyperlaneTo")
   @@unique([sectorId, number])
 }
 
@@ -282,4 +285,20 @@ model BattleReport {
   createdAt DateTime @default(now())
   @@index([attackerPlayerId, createdAt])
   @@index([defenderPlayerId, createdAt])
+}
+
+
+model HyperlaneRoute {
+  id           String   @id @default(cuid())
+  playerId     String
+  fromSystemId String
+  toSystemId   String
+  distance     Float
+  createdAt    DateTime @default(now())
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  fromSystem   StarSystem @relation("HyperlaneFrom", fields: [fromSystemId], references: [id], onDelete: Cascade)
+  toSystem     StarSystem @relation("HyperlaneTo", fields: [toSystemId], references: [id], onDelete: Cascade)
+  @@unique([playerId, fromSystemId, toSystemId])
+  @@index([playerId, fromSystemId])
+  @@index([playerId, toSystemId])
 }
