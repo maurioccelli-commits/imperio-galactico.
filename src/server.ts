@@ -20,7 +20,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.get("/", (_req, res) => {
-  res.type("html").send(\`<!doctype html>
+  res.type("html").send(`<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070d1b"><script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 <title>Imperio Galáctico · Centro de mando</title>
@@ -88,7 +88,7 @@ function renderTechDetail(t,names){if(!t)return;const prereq=t.prerequisites.len
 async function refresh(){const me=await api('/api/telegram/auth/me');if(!me.linked){document.getElementById('game').hidden=true;loginEl.hidden=false;loginEl.innerHTML='<h3>Vincular comandante</h3><p class="muted">Telegram está verificado, pero esta cuenta todavía no está vinculada.</p><form id="claim-form"><label>Código de recuperación</label><input id="claim-code" type="password" required minlength="40" maxlength="60" autocomplete="off" style="display:block;width:100%;padding:12px;margin:8px 0;background:#091426;color:white;border:1px solid #456da0;border-radius:8px"><button class="action">Vincular cuenta existente</button><p id="claim-result" class="muted"></p></form>';document.getElementById('claim-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),o=document.getElementById('claim-result');b.disabled=true;o.textContent='Verificando…';try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code:document.getElementById('claim-code').value.trim()})});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});return}
  loginEl.hidden=true;document.getElementById('game').hidden=false;if(!me.player.mainPlanet){statusEl.textContent='La cuenta no tiene planeta principal.';return}planetId=me.player.mainPlanet.id;const [p,catalog,research]=await Promise.all([api('/api/planets/'+encodeURIComponent(planetId)+'/summary'),api('/api/buildings'),api('/api/research')]);lastPlanet=p;lastResearch=research;document.getElementById('planet').textContent=p.name;document.getElementById('commander').textContent='COMANDANTE · '+me.player.commanderName;document.getElementById('population').textContent=fmt(p.population)+' habitantes';document.getElementById('workers').textContent=fmt(p.workers)+' trabajadores';document.getElementById('lab').textContent='Laboratorio nivel '+research.labLevel;renderResources(p);renderBuildings(p,catalog);renderJobs(p);renderResearch();document.getElementById('activity-research').textContent=research.activeJob?'Investigación en curso: '+(research.technologies.find(t=>t.id===research.activeJob.technologyId)?.name||research.activeJob.technologyId):'No hay investigaciones activas.';document.getElementById('connection').textContent='● TELEGRAM CONECTADO';statusEl.textContent='Sesión imperial segura · datos actualizados'}
 if(tg){tg.ready();tg.expand();refresh().catch(e=>{statusEl.textContent=e.message;document.getElementById('connection').textContent='● ERROR DE CONEXIÓN'});setInterval(tickJobs,1000);setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
-</script></body></html>\`);
+</script></body></html>`);
 });
 const createPlayerSchema = z.object({ commanderName: z.string().trim().min(3).max(24) });
 
