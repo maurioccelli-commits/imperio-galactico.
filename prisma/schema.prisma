@@ -22,6 +22,7 @@ model Player {
   ships Ship[]
   fleetMissions FleetMission[]
   discoveries SystemDiscovery[]
+  planetDiscoveries PlanetDiscovery[]
   testGrants TestGrant[]
   fleetMovements FleetMovement[]
 }
@@ -70,6 +71,7 @@ model Planet {
   fleetMissions FleetMission[]
   fleetDepartures FleetMovement[] @relation("MovementOrigin")
   fleetArrivals FleetMovement[] @relation("MovementTarget")
+  discoveries PlanetDiscovery[]
   orbit Int @default(1)
   habitability Int @default(50)
   iron                BigInt            @default(5000)
@@ -198,6 +200,7 @@ model FleetMission {
   playerId       String
   originPlanetId String
   targetSystemId String
+  targetPlanetId String?
   shipType       String
   quantity       Int
   distance       Float
@@ -223,6 +226,17 @@ model SystemDiscovery {
   @@unique([playerId, systemId])
 }
 
+
+model PlanetDiscovery {
+  id String @id @default(cuid())
+  playerId String
+  planetId String
+  discoveredAt DateTime @default(now())
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet Planet @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@unique([playerId, planetId])
+  @@index([playerId, discoveredAt])
+}
 
 model TestGrant {
   id        String   @id
