@@ -149,7 +149,7 @@ function renderFleetContacts(contacts){
  const root=document.getElementById("fleet-contacts");if(!root)return;
  const contactSelect=document.getElementById("intercept-contact"),originSelect=document.getElementById("intercept-origin"),preview=document.getElementById("intercept-preview");
  const previous=contactSelect.value,previousOrigin=originSelect.value;
- root.innerHTML=contacts.length?contacts.map(contact=>'<article class="job-card"><div style="display:flex;justify-content:space-between;gap:10px"><b>⚠️ Convoy colonizador detectado</b><small>'+new Date(contact.arrivesAt).toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'})+'</small></div><small>Comandante: '+esc(contact.commanderName)+' · Destino: '+esc(contact.targetPlanet?.name||'Mundo registrado')+'</small><small class="muted">Señal detectada en un mundo cartografiado. La composición enemiga permanece oculta.</small></article>').join(''):'<div class="empty">No hay convoyes enemigos detectados en mundos que conozcas.</div>';
+ root.innerHTML=contacts.length?contacts.map(contact=>'<article class="job-card"><div style="display:flex;justify-content:space-between;gap:10px"><b>⚠️ Flota hostil detectada</b><small>'+new Date(contact.arrivesAt).toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'})+'</small></div><small>Comandante: '+esc(contact.commanderName)+' · Destino: '+esc(contact.targetPlanet?.name||'Mundo registrado')+'</small><small class="muted">Señal detectada en un mundo cartografiado. La composición de la flota hostil permanece oculta.</small></article>').join(''):'<div class="empty">No hay convoyes enemigos detectados en mundos que conozcas.</div>';
  contactSelect.innerHTML='<option value="">Seleccioná un convoy detectado</option>'+contacts.map(x=>'<option value="'+x.id+'">'+esc(x.commanderName)+' · '+esc(x.targetPlanet?.name||'Destino desconocido')+'</option>').join('');
  if(contacts.some(x=>x.id===previous))contactSelect.value=previous;
  const planets=shipData?.planets||[];
@@ -589,7 +589,7 @@ async function settleFleetMovements(playerId: string) {
    if(current.missionType==="intercept"){
     const targetMovementId=String((fleet as any)._targetMovementId||"");
     const attackingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0)) as Record<string,number>;
-    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
+    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
     const returnFleet=async(returnPlayerId:string,homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
      const alive=Object.fromEntries(Object.entries(ships).filter(([,qty])=>qty>0));
      if(!Object.keys(alive).length)return;
@@ -665,14 +665,33 @@ app.get("/api/galaxy/battles",async(req:AuthenticatedRequest,res)=>{
  return res.json(serialize({battles:battles.map(b=>({id:b.id,isAttacker:b.attackerPlayerId===req.playerId,opponentName:playerNames.get(b.attackerPlayerId===req.playerId?b.defenderPlayerId:b.attackerPlayerId)||"Comandante",targetPlanetName:planetNames.get(b.targetPlanetId)||"Mundo",outcome:b.outcome,attackPower:b.attackPower,defensePower:b.defensePower,attackerLosses:b.attackerLosses,defenderLosses:b.defenderLosses,createdAt:b.createdAt}))}));
 });
 
+async function ensurePirateFleetContact(playerId:string) {
+ const commanderName="Corsarios del Vacío";
+ let pirate=await prisma.player.findFirst({where:{commanderName}});
+ if(!pirate)pirate=await prisma.player.create({data:{commanderName}});
+ const target=await prisma.planet.findFirst({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}],systemId:{not:null}},include:{system:true},orderBy:{isMainPlanet:"desc"}});
+ if(!target?.system)return;
+ await prisma.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:target.id}},create:{playerId,planetId:target.id},update:{}});
+ const now=new Date();
+ const active=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
+ if(active)return;
+ await prisma.fleetMovement.updateMany({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound"},data:{status:"completed"}});
+ const origin=await prisma.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
+ if(!origin?.system)return;
+ const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+ const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
+ await prisma.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+}
+
 app.get("/api/galaxy/contacts",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  await settleFleetMovements(req.playerId);
+ await ensurePirateFleetContact(req.playerId);
  const discoveries=await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}});
  const planetIds=discoveries.map(item=>item.planetId);
  if(!planetIds.length)return res.json({contacts:[]});
  const contacts=await prisma.fleetMovement.findMany({
-  where:{playerId:{not:req.playerId},missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()},targetPlanetId:{in:planetIds}},
+  where:{playerId:{not:req.playerId},missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()},targetPlanetId:{in:planetIds}},
   include:{player:{select:{commanderName:true}},targetPlanet:{select:{id:true,name:true}}},
   orderBy:{arrivesAt:"asc"},take:50
  });
@@ -692,7 +711,7 @@ app.post("/api/galaxy/interceptions/preview",async(req:AuthenticatedRequest,res)
  try{
   const now=new Date();
   const [contact,origin,ships]=await Promise.all([
-   prisma.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId},missionType:"colonize",status:"outbound",arrivesAt:{gt:now}},include:{targetPlanet:{include:{system:true}}}}),
+   prisma.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId},missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:now}},include:{targetPlanet:{include:{system:true}}}}),
    prisma.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId},{mainOwnerId:req.playerId}]},include:{system:true}}),
    prisma.ship.findMany({where:{playerId:req.playerId,planetId:parsed.data.originPlanetId,shipType:{in:selected.map(([type])=>type)}}})
   ]);
@@ -723,7 +742,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
  try{
   const movement=await prisma.$transaction(async tx=>{
    const [contact,origin,ships]=await Promise.all([
-    tx.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId!},missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()}},include:{targetPlanet:{include:{system:true}}}}),
+    tx.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId!},missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{targetPlanet:{include:{system:true}}}}),
     tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
     tx.ship.findMany({where:{playerId:req.playerId!,planetId:parsed.data.originPlanetId,shipType:{in:selected.map(([type])=>type)}}})
    ]);
