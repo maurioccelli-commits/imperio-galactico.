@@ -71,6 +71,11 @@ const CLAIM_MAX_ATTEMPTS = 5;
 telegramAuthRouter.post("/claim-legacy", requireTelegram, async (req: AuthenticatedRequest, res: Response) => {
   const user = req.telegramUser!;
   const now = Date.now();
+  if (claimAttempts.size > 5000) {
+    for (const [telegramId, entry] of claimAttempts) {
+      if (entry.resetAt <= now) claimAttempts.delete(telegramId);
+    }
+  }
   const attempt = claimAttempts.get(user.id);
   if (attempt && attempt.resetAt > now && attempt.count >= CLAIM_MAX_ATTEMPTS) {
     return res.status(429).json({ error: "Demasiados intentos. Esperá 15 minutos antes de volver a probar." });
