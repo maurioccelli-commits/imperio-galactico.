@@ -347,7 +347,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    if(origin.fuel<fuelCost)throw new Error("FUEL_REQUIRED");
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuelCost}}});
-   return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.systemId,targetPlanetId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+   return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.system.id,targetPlanetId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
   },{isolationLevel:"Serializable",timeout:15000});
   return res.status(201).json(serialize(mission));
  }catch(error){
