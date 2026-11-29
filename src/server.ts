@@ -8,6 +8,7 @@ import { registerTelegramWebhook } from "./telegram-webhook-registration.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 import { researchDefinitions, researchCost, researchDuration, settleResearch } from "./research.js";
 import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
+import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -41,6 +42,8 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 #status{font-size:11px;color:#8eabc9;text-align:center;padding:5px}
 @media(max-width:720px){.shell{padding:10px 11px 90px}.hero{padding:18px}.hero-content{max-width:78%}.resources{grid-template-columns:repeat(2,minmax(0,1fr))}.layout,.tech-layout{grid-template-columns:1fr}.detail{position:static}.building-list{grid-template-columns:repeat(2,minmax(0,1fr))}.tech-node{flex-basis:calc(50% - 5px)}.top{padding-bottom:12px}}
 @media(min-width:900px){.shell{padding-top:22px}.hero{padding:28px}.branch{padding:12px}.tech-node{padding:12px}}
+
+.galaxy-map{position:relative;overflow:hidden;border:1px solid #29466b;border-radius:17px;background:radial-gradient(ellipse at 50% 50%,#1a3455,#0b172b 58%,#07101e);padding:16px}.galaxy-map:before{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 12% 22%,#d8efff 98%,transparent),radial-gradient(1px 1px at 70% 28%,#d8efff 98%,transparent),radial-gradient(2px 2px at 35% 74%,#9acbff 98%,transparent);background-size:160px 140px;opacity:.65;pointer-events:none}.sector-grid,.system-grid,.planet-grid,.ship-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sector-card,.system-card,.planet-card{background:#0d1b30eF;border:1px solid #345477;border-radius:12px;padding:11px;text-align:left;color:#e5f0ff}.sector-card.selected,.system-card.selected{border-color:#69dcf5;box-shadow:0 0 18px #3ac8ef33}.sector-card b,.system-card b,.planet-card b{display:block;font-size:12px}.sector-card small,.system-card small,.planet-card small{color:#8ea9cb;font-size:10px}.system-star{font-size:20px}.planet-card{background:#0c192b;border-color:#2a4160}.planet-card.owned{border-color:#5bba92}.map-detail{margin-top:12px}.ship-card{background:#0b1729;border:1px solid #2b4566;border-radius:12px;padding:11px}.ship-card h4{margin:5px 0;font-size:12px}.ship-card p{font-size:10px;color:#9db2cf;min-height:35px}.ship-stats{display:flex;gap:7px;flex-wrap:wrap;color:#8fdcf0;font-size:10px;margin:7px 0}.ship-card input,.ship-card select{background:#0a1425;border:1px solid #344f70;border-radius:7px;color:white;padding:7px;width:100%;margin:4px 0}.planet-detail{margin-top:10px}.map-subhead{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:14px 0 8px}.map-subhead h3{font-size:13px;margin:0}.map-note{color:#9cb2d0;font-size:11px;line-height:1.5}.map-bonus{color:#7ee0a2;font-size:10px}@media(max-width:520px){.sector-grid,.system-grid,.planet-grid,.ship-grid{grid-template-columns:1fr}.galaxy-map{padding:10px}}
 </style></head><body><main class="shell">
 <header class="top"><div class="brand"><div class="logo">✦</div><div><div class="eyebrow">Comando imperial</div><h1>IMPERIO GALÁCTICO</h1></div></div><div class="status" id="connection">● CONECTANDO</div></header>
 <div id="status">Verificando identidad de Telegram…</div>
@@ -54,8 +57,8 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 </div>
 <div class="view" id="view-buildings"><div class="section-head"><h3>🏗️ Construcciones</h3><span>Infraestructura del planeta</span></div><section class="panel"><div class="building-list" id="buildings-full"></div></section><section class="panel" style="margin-top:12px"><h3>Cola de construcción</h3><div class="jobs" id="jobs-full"></div></section></div>
 <div class="view" id="view-research"><div class="section-head"><h3>🧬 Centro tecnológico</h3><span id="research-lab">Laboratorio —</span></div><div class="notice" id="active-research">Sin investigaciones activas.</div><div class="tech-layout"><section class="tree"><div class="tree-head"><h3>Árbol de investigación</h3><span class="muted" style="font-size:10px">Seleccioná una tecnología</span></div><div id="tree-nodes"></div><div class="tree-legend"><span><i class="dot green"></i>Completada</span><span><i class="dot blue"></i>Disponible</span><span><i class="dot purple"></i>Investigando</span><span><i class="dot"></i>Bloqueada</span></div></section><aside class="detail" id="tech-detail"><div class="detail-icon">🔬</div><h3>Seleccioná una tecnología</h3><p>Explorá las ramas para conocer requisitos, costos y beneficios.</p></aside></div></div>
-<div class="view" id="view-activity"><div class="section-head"><h3>🏆 Temporada galáctica</h3><span>Competencia de 90 días</span></div><section class="panel season-board" id="season-board"><div class="muted">Cargando temporada…</div></section><div class="section-head"><h3>📊 Registro del imperio</h3><span>Actividad del planeta</span></div><section class="panel"><h3>Construcciones</h3><div class="jobs" id="activity-jobs"></div></section><section class="panel" style="margin-top:12px"><h3>Investigación</h3><div id="activity-research" class="empty">Sin investigaciones activas.</div></section></div>
-<nav class="nav"><button class="active" data-view="home"><span>⌂</span>Comando</button><button data-view="buildings"><span>▦</span>Edificios</button><button data-view="research"><span>⌘</span>Tecnología</button><button data-view="activity"><span>◷</span>Actividad</button></nav>
+<div class="view" id="view-galaxy"><div class="section-head"><h3>🌌 Cartografía estelar</h3><span>Galaxia · Sectores · Sistemas · Mundos</span></div><div class="hero-meta" style="margin-bottom:10px"><span class="chip">✦ 4 sectores</span><span class="chip">☄ 16 sistemas</span><span class="chip">◎ 80 mundos</span></div><section class="galaxy-map"><div class="sector-grid" id="sector-grid"><div class="muted">Cartografiando la galaxia…</div></div></section><div class="map-detail"><div class="map-subhead"><h3 id="map-sector-title">Seleccioná un sector</h3><span class="muted" id="map-sector-meta"></span></div><div class="system-grid" id="system-grid"></div><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3 id="map-system-title">Planetas del sistema</h3><span class="muted">Inspección orbital</span></div><div class="planet-grid" id="planet-grid"></div><div id="planet-detail" class="notice">Seleccioná un mundo para conocer sus recursos y condiciones.</div></section><div class="section-head"><h3>🚀 Astillero y flotas</h3><span>Construcción de naves</span></div><section class="panel"><div id="shipyard-status" class="muted">Consultando flotas…</div><div class="ship-grid" id="ship-grid"></div><div class="section-head"><h3>Flota imperial</h3><span>Unidades estacionadas</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section></div></div><div class="view" id="view-activity"><div class="section-head"><h3>🏆 Temporada galáctica</h3><span>Competencia de 90 días</span></div><section class="panel season-board" id="season-board"><div class="muted">Cargando temporada…</div></section><div class="section-head"><h3>📊 Registro del imperio</h3><span>Actividad del planeta</span></div><section class="panel"><h3>Construcciones</h3><div class="jobs" id="activity-jobs"></div></section><section class="panel" style="margin-top:12px"><h3>Investigación</h3><div id="activity-research" class="empty">Sin investigaciones activas.</div></section></div>
+<nav class="nav"><button class="active" data-view="home"><span>⌂</span>Comando</button><button data-view="buildings"><span>▦</span>Edificios</button><button data-view="research"><span>⌘</span>Tecnología</button><button data-view="galaxy"><span>✦</span>Galaxia</button><button data-view="activity"><span>◷</span>Actividad</button></nav>
 </section></main>
 <script>
 const tg=window.Telegram?.WebApp,statusEl=document.getElementById('status'),loginEl=document.getElementById('login');
@@ -66,13 +69,43 @@ const buildingMeta={iron_mine:['Mina de hierro','⛏'],titanium_mine:['Mina de t
 const techIcons={metallurgy:'⚒',computing:'⌘',efficient_mining:'⛏',interstellar_propulsion:'🚀',quantum_physics:'✧',imperial_logistics:'▤',planetary_shields:'◈',advanced_colonization:'◎'};
 const branchMeta={'Industria':['INDUSTRIA','#63c9f4'],'Ciencia':['CIENCIA','#b49aff'],'Exploración':['EXPLORACIÓN','#70ddeb'],'Economía':['ECONOMÍA','#7ee0a2'],'Defensa':['DEFENSA','#ffbd70'],'Expansión':['EXPANSIÓN','#ff91b9']};
 const order=['Industria','Ciencia','Exploración','Economía','Defensa','Expansión'];
-let planetId=null,lastPlanet=null,lastResearch=null,selectedTech=null;
+let planetId=null,lastPlanet=null,lastResearch=null,selectedTech=null,galaxyData=null,shipData=null,selectedSector=null,selectedSystem=null,selectedPlanet=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const remaining=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?h+' h '+m+' min':m?m+' min '+r+' s':r+' s'};
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
-function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='research')renderResearch();window.scrollTo({top:0,behavior:'smooth'})}
+function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='research')renderResearch();if(name==='galaxy')loadGalaxy();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.go)));
+
+const starIcons={amarilla:"☀️",azul:"🔵",roja:"🔴",binaria:"☀️☀️",neutron:"✴️"};
+function loadGalaxy(){Promise.all([api("/api/galaxy/sectors"),api("/api/galaxy/ships")]).then(([g,s])=>{galaxyData=g;shipData=s;renderGalaxy();renderShipyard()}).catch(e=>{document.getElementById("sector-grid").innerHTML='<div class="empty">'+esc(e.message)+'</div>'})}
+function renderGalaxy(){
+ if(!galaxyData)return;const sectors=galaxyData.sectors||[],catalog=galaxyData.planetCatalog||{};
+ if(!selectedSector||!sectors.some(s=>s.id===selectedSector))selectedSector=sectors[0]?.id;
+ document.getElementById("sector-grid").innerHTML=sectors.map(s=>'<button class="sector-card '+(s.id===selectedSector?"selected":"")+'" data-sector="'+s.id+'"><b>✦ '+esc(s.name)+'</b><small>Sector '+s.number+' · '+s.systems.length+' sistemas</small></button>').join("");
+ document.querySelectorAll("[data-sector]").forEach(b=>b.addEventListener("click",()=>{selectedSector=b.dataset.sector;selectedSystem=null;selectedPlanet=null;renderGalaxy()}));
+ const sector=sectors.find(s=>s.id===selectedSector);if(!sector)return;
+ document.getElementById("map-sector-title").textContent=sector.name;document.getElementById("map-sector-meta").textContent="Sector "+sector.number+" · "+sector.regionType;
+ if(!selectedSystem||!sector.systems.some(s=>s.id===selectedSystem))selectedSystem=sector.systems[0]?.id;
+ document.getElementById("system-grid").innerHTML=sector.systems.map(sys=>'<button class="system-card '+(sys.id===selectedSystem?"selected":"")+'" data-system="'+sys.id+'"><span class="system-star">'+(starIcons[sys.starType]||"✦")+'</span><b>'+esc(sys.name)+'</b><small>'+sys.planets.length+' mundos · '+esc(sys.starType)+'</small></button>').join("");
+ document.querySelectorAll("[data-system]").forEach(b=>b.addEventListener("click",()=>{selectedSystem=b.dataset.system;selectedPlanet=null;renderGalaxy()}));
+ const system=sector.systems.find(s=>s.id===selectedSystem);if(!system)return;
+ document.getElementById("map-system-title").textContent="Sistema "+system.name;
+ document.getElementById("planet-grid").innerHTML=system.planets.map(p=>{const d=catalog[p.planetType]||{name:p.planetType,icon:"🪐",habitability:p.habitability||0,description:"Mundo sin catalogar.",bonuses:{}};return '<button class="planet-card '+((p.ownerId||p.mainOwnerId||p.isMainPlanet)?"owned":"")+'" data-planet="'+p.id+'"><b>'+d.icon+" "+esc(p.name)+'</b><small>'+esc(d.name)+' · '+esc(p.size)+' · Órbita '+p.orbit+'</small></button>'}).join("");
+ document.querySelectorAll("[data-planet]").forEach(b=>b.addEventListener("click",()=>{selectedPlanet=b.dataset.planet;renderGalaxy()}));
+ const planet=system.planets.find(p=>p.id===selectedPlanet);if(!planet){document.getElementById("planet-detail").innerHTML="Elegí un planeta para ver su ficha.";return}
+ const d=catalog[planet.planetType]||{name:planet.planetType,icon:"🪐",habitability:planet.habitability||0,description:"Mundo sin catalogar.",bonuses:{}};
+ const bonus=Object.entries(d.bonuses||{}).map(([k,v])=>(labels[k]?.[0]||k)+" +"+Math.round(v*100)+"%").join(" · ")||"Sin bonificación productiva";
+ document.getElementById("planet-detail").innerHTML='<div class="planet-detail"><h3>'+d.icon+" "+esc(planet.name)+'</h3><p class="map-note">'+esc(d.description)+'</p><p class="map-note">Habitabilidad: '+d.habitability+'% · Tamaño: '+esc(planet.size)+' · Órbita '+planet.orbit+'</p><p class="map-bonus">Bonificaciones: '+esc(bonus)+'</p><p class="map-note">'+((planet.ownerId||planet.mainOwnerId||planet.isMainPlanet)?"Mundo bajo control imperial.":"Mundo sin colonizar. La colonización estará disponible al implementar viajes y expediciones.")+'</p></div>';
+}
+function renderShipyard(){
+ if(!shipData)return;const planets=shipData.planets||[],catalog=shipData.catalog||[];
+ document.getElementById("shipyard-status").textContent=planets.length?"Elegí un planeta propio con astillero del nivel requerido.":"Todavía no tenés planetas propios disponibles.";
+ document.getElementById("ship-grid").innerHTML=catalog.map(s=>'<article class="ship-card"><div>'+s.icon+'</div><h4>'+esc(s.name)+'</h4><span class="muted">'+esc(s.role)+' · Astillero '+s.shipyard+'</span><p>'+esc(s.description)+'</p><div class="ship-stats"><span>⚡ '+s.speed+'</span><span>📦 '+s.cargo+'</span><span>⚔ '+s.attack+'</span><span>🛡 '+s.defense+'</span></div><small class="map-note">Costo: '+Object.entries(s.cost).map(([k,v])=>(labels[k]?.[0]||k)+" "+fmt(v)).join(" · ")+'</small><select id="ship-planet-'+s.id+'">'+planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("")+'</select><input id="ship-count-'+s.id+'" type="number" min="1" max="100" value="1"><button class="action" style="width:100%" data-build-ship="'+s.id+'" '+(!planets.length?"disabled":"")+'>Construir flota</button></article>').join("");
+ document.querySelectorAll("[data-build-ship]").forEach(b=>b.addEventListener("click",async()=>{const id=b.dataset.buildShip,planet=document.getElementById("ship-planet-"+id).value,count=Number(document.getElementById("ship-count-"+id).value);b.disabled=true;try{await api("/api/galaxy/ships/build",{method:"POST",body:JSON.stringify({planetId:planet,shipType:id,quantity:count})});await loadGalaxy();document.getElementById("shipyard-status").textContent="Naves construidas y añadidas a tu flota."}catch(e){document.getElementById("shipyard-status").textContent=e.message}finally{b.disabled=false}}));
+ document.getElementById("fleet-list").innerHTML=(shipData.ships||[]).length?shipData.ships.map(s=>'<div class="job-card"><b>'+esc(catalog.find(c=>c.id===s.shipType)?.name||s.shipType)+'</b> · '+s.quantity+' unidades <small> · '+esc(s.planet.name)+'</small></div>').join(""):"Todavía no hay naves en tu flota.";
+}
+
 function renderResources(p){const r=p.resources,cap=Number(p.storage?.standardCapacity||0);document.getElementById('resource-cap').textContent='Capacidad: '+fmt(cap);document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<article class="resource"><div class="resource-top"><span class="resource-icon">'+v[1]+'</span>'+v[0]+'</div><strong>'+fmt(r[k])+'</strong><small>'+(k==='energy'?'Reserva energética':(k==='credits'?'Tesorería imperial':'Existencias'))+'</small></article>').join('')}
 function renderBuildings(p,catalog){const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));const html=catalog.map(b=>{const m=buildingMeta[b.type]||[b.type,'▦'],lv=levels[b.type]||0;return '<article class="building"><div class="building-head"><span class="building-icon">'+m[1]+'</span><b>'+m[0]+'</b></div><small>Nivel '+lv+'</small><div class="mini-bar"><i style="width:'+Math.min(100,lv*5)+'%"></i></div><button class="ghost" style="width:100%;margin-top:9px" data-build="'+esc(b.type)+'">'+(lv?'Mejorar':'Construir')+'</button></article>'}).join('');document.getElementById('buildings').innerHTML=html;document.getElementById('buildings-full').innerHTML=html;document.querySelectorAll('[data-build]').forEach(btn=>btn.addEventListener('click',async()=>{btn.disabled=true;try{await api('/api/planets/'+encodeURIComponent(planetId)+'/buildings',{method:'POST',body:JSON.stringify({buildingType:btn.dataset.build})});await refresh()}catch(e){statusEl.textContent=e.message;btn.disabled=false}}))}
 function jobMarkup(j){const m=buildingMeta[j.buildingType]||[j.buildingType,'▦'];if(j.status==='completed')return '<article class="job-card"><b>'+m[0]+' · Nivel '+j.targetLevel+'</b><br><small>Completado</small></article>';const start=Date.parse(j.startedAt),end=Date.parse(j.completesAt);return '<article class="job-card" data-job-start="'+start+'" data-job-end="'+end+'"><b>'+m[0]+' · Nivel '+j.targetLevel+'</b><div class="progress"><i></i></div><small data-job-time>Calculando…</small></article>'}
@@ -139,11 +172,39 @@ app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {
 });
 
 app.get("/api/galaxy/sectors", async (_req, res) => {
-  const sectors = await prisma.sector.findMany({
-    orderBy: { number: "asc" },
-    include: { systems: { orderBy: { number: "asc" }, include: { planets: { select: { id: true, name: true, planetType: true, size: true, isMainPlanet: true, systemId: true } } } } }
-  });
-  res.json(serialize(sectors));
+ const sectors=await prisma.sector.findMany({orderBy:{number:"asc"},include:{systems:{orderBy:{number:"asc"},include:{planets:{select:{id:true,name:true,planetType:true,size:true,isMainPlanet:true,systemId:true,ownerId:true,mainOwnerId:true,orbit:true,habitability:true}}}}}});
+ res.json(serialize({sectors,planetCatalog}));
+});
+app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const [ships,planets]=await Promise.all([
+  prisma.ship.findMany({where:{playerId:req.playerId},include:{planet:{select:{id:true,name:true}}},orderBy:{shipType:"asc"}}),
+  prisma.planet.findMany({where:{OR:[{ownerId:req.playerId},{mainOwnerId:req.playerId}]},select:{id:true,name:true,buildings:true}})
+ ]);
+ res.json(serialize({catalog:Object.entries(shipCatalog).map(([id,s])=>({id,...s,cost:Object.fromEntries(Object.entries(s.cost).map(([k,v])=>[k,v.toString()]))})),ships,planets}));
+});
+app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({planetId:z.string().min(1),shipType:z.string().min(2),quantity:z.number().int().min(1).max(100)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Pedido de construcción inválido."});
+ const def=shipCatalog[parsed.data.shipType];if(!def)return res.status(404).json({error:"Tipo de nave inexistente."});
+ try{
+  const result=await prisma.$transaction(async tx=>{
+   const planet=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{buildings:true}});
+   if(!planet)throw new Error("PLANET_FORBIDDEN");
+   if((planet.buildings.find(b=>b.type==="shipyard")?.level??0)<def.shipyard)throw new Error("SHIPYARD_REQUIRED");
+   const costs=Object.fromEntries(Object.entries(def.cost).map(([k,v])=>[k,v*BigInt(parsed.data.quantity)])) as Record<string,bigint>;
+   for(const [key,value] of Object.entries(costs))if((planet as any)[key]<value)throw new Error("INSUFFICIENT_RESOURCES");
+   const update:Record<string,any>={};for(const [key,value] of Object.entries(costs))update[key]={decrement:value};
+   await tx.planet.update({where:{id:planet.id},data:update});
+   return tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:planet.id,shipType:parsed.data.shipType}},create:{playerId:req.playerId!,planetId:planet.id,shipType:parsed.data.shipType,quantity:parsed.data.quantity},update:{quantity:{increment:parsed.data.quantity}}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize(result));
+ }catch(error){
+  const code=error instanceof Error?error.message:"";
+  const messages:Record<string,string>={PLANET_FORBIDDEN:"No tenés acceso a ese planeta.",SHIPYARD_REQUIRED:"El astillero no tiene el nivel requerido.",INSUFFICIENT_RESOURCES:"No hay recursos suficientes para esa flota."};
+  return res.status(code==="PLANET_FORBIDDEN"?403:400).json({error:messages[code]??"No se pudo construir la nave."});
+ }
 });
 
 app.post("/api/dev/galaxy/generate", async (req, res) => {
@@ -405,4 +466,5 @@ app.listen(port, "0.0.0.0", () => {
   console.log(`Imperio Galáctico API escuchando en :${port}`);
   void registerTelegramWebhook();
   void ensureActiveSeason(prisma).catch(error => console.error("No se pudo inicializar la temporada:", error));
+  void ensureGalaxy(prisma).catch(error => console.error("No se pudo inicializar la galaxia:", error));
 });

@@ -19,6 +19,7 @@ model Player {
   researchProgress ResearchProgress[]
   researchJobs ResearchJob[]
   seasonStandings SeasonStanding[]
+  ships Ship[]
 }
 
 model Sector {
@@ -26,6 +27,9 @@ model Sector {
   number  Int          @unique
   name    String
   systems StarSystem[]
+  x Float @default(0)
+  y Float @default(0)
+  regionType String @default("frontera")
 }
 
 model StarSystem {
@@ -35,6 +39,9 @@ model StarSystem {
   name     String
   sector   Sector   @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   planets  Planet[]
+  x Float @default(0)
+  y Float @default(0)
+  starType String @default("amarilla")
   @@unique([sectorId, number])
 }
 
@@ -53,6 +60,9 @@ model Planet {
   buildings           Building[]
   constructionJobs    ConstructionJob[]
   researchJobs        ResearchJob[]
+  ships Ship[]
+  orbit Int @default(1)
+  habitability Int @default(50)
   iron                BigInt            @default(5000)
   titanium            BigInt            @default(2000)
   uranium             BigInt            @default(500)
@@ -157,4 +167,18 @@ model GalacticEvent {
   season      Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   @@unique([seasonId, code])
   @@index([seasonId, startsAt])
+}
+
+model Ship {
+  id String @id @default(cuid())
+  playerId String
+  planetId String
+  shipType String
+  quantity Int @default(0)
+  updatedAt DateTime @updatedAt
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet Planet @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@unique([playerId, planetId, shipType])
+  @@index([planetId])
+  @@index([playerId])
 }

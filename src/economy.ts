@@ -1,3 +1,4 @@
+import { planetBonus } from "./galaxy.js";
 import { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
@@ -66,9 +67,9 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
     if (!definition) continue;
     const levelMultiplier = 1 + (building.level - 1) * 0.25;
     for (const [resource, hourlyRate] of Object.entries(definition.production)) {
-      const technologyMultiplier = mineTypes.has(building.type) ? miningMultiplier
+      const technologyMultiplier = (mineTypes.has(building.type) ? miningMultiplier
         : building.type === "fuel_refinery" ? fuelMultiplier
-        : building.type === "power_plant" ? energyMultiplier : 1;
+        : building.type === "power_plant" ? energyMultiplier : 1) * (1 + planetBonus(planet.planetType, resource));
       gains[resource] = (gains[resource] ?? 0n) +
         BigInt(Math.floor((hourlyRate ?? 0) * levelMultiplier * technologyMultiplier * elapsedHours));
     }
