@@ -28,7 +28,7 @@ function validateInitData(raw: string, botToken: string): TelegramUser | null {
     if (!Number.isSafeInteger(authDate) || authDate > now + 30 || now - authDate > 600) return null;
 
     const dataCheckString = entries
-      .filter(([key]) => key !== "hash" && key !== "signature")
+      .filter(([key]) => key !== "hash")
       .map(([key, value]) => [key, value] as const)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, value]) => `${key}=${value}`)
