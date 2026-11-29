@@ -59,3 +59,17 @@ La liquidación de producción ocurre al consultar el planeta; todavía no exist
 Subí estos archivos al repositorio GitHub conectado a Railway. Conservá el servicio PostgreSQL y sus datos. Tras el despliegue, abrí la URL pública, buscá `Aetheriusar` y usá el panel del planeta.
 
 **Seguridad de prototipo:** las rutas `/api/dev/*` siguen siendo herramientas sin autenticación. No compartas el enlace como juego público ni introduzcas información sensible. Antes de abrir el juego a jugadores reales habrá que implementar autenticación Telegram y autorización por propietario.
+
+
+## Integración Telegram — rama experimental `integracion-telegram`
+
+Se agregó el primer endpoint de identidad para una futura Mini App:
+
+- `GET /api/telegram/auth/me`
+- Envía el encabezado `Authorization: tma <Telegram.WebApp.initData>`.
+- El servidor valida la firma HMAC-SHA-256 usando `TELEGRAM_BOT_TOKEN`, comprueba que `auth_date` no tenga más de 10 minutos y devuelve si ese ID de Telegram ya está asociado a un comandante.
+- No se utiliza `initDataUnsafe` como fuente de identidad.
+
+**Estado:** esto todavía no es el bot completo ni una Mini App operativa. No se configuró webhook, botón de apertura, ni URL de Mini App en BotFather. Tampoco se habilitó la vinculación de cuentas heredadas: `Aetheriusar` permanece intacta y no se asigna a nadie automáticamente. El próximo paso es implementar códigos de recuperación de un solo uso para reclamar cuentas antiguas y autorización por propietario antes de habilitar acciones de juego.
+
+No desplegar esta rama en producción todavía. Las rutas de juego y desarrollo existentes siguen sin autenticación y deben permanecer cerradas a jugadores reales.
