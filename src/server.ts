@@ -127,7 +127,7 @@ function renderExplorationControls(){
  const origin=document.getElementById("explore-origin"),target=document.getElementById("explore-target");
  const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
- target.innerHTML=systems.flatMap(s=>(s.planets||[]).map(p=>'<option value="'+p.id+'">'+esc(s.sector?.name||"Sector")+' · '+esc(s.name)+' · '+esc(p.name)+' (órbita '+p.orbit+')</option>')).join("");
+ target.innerHTML=systems.flatMap(s=>(s.planets||[]).map(p=>'<option value="'+p.id+'">'+esc(s.sector?.name||"Sector")+' · '+esc(s.name)+' · '+((planetDiscoveries.some(d=>d.planetId===p.id))?esc(p.name):"Mundo sin identificar")+' (órbita '+p.orbit+')</option>')).join("");
  const launch=document.getElementById("launch-exploration");
  launch.disabled=!origins.length||!scouts.length||!systems.some(s=>(s.planets||[]).length);
  document.getElementById("explore-status").textContent=!origins.length?"No tenés planetas propios para organizar expediciones.":!scouts.length?"Necesitás construir naves exploradoras en el astillero.":"Exploradoras disponibles: "+scouts.reduce((n,x)=>n+x.quantity,0)+".";
@@ -248,9 +248,12 @@ app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {
   res.json(serialize(player));
 });
 
-app.get("/api/galaxy/sectors", async (_req, res) => {
+app.get("/api/galaxy/sectors", async (req:AuthenticatedRequest, res) => {
  const sectors=await prisma.sector.findMany({orderBy:{number:"asc"},include:{systems:{orderBy:{number:"asc"},include:{planets:{select:{id:true,name:true,planetType:true,size:true,isMainPlanet:true,systemId:true,ownerId:true,mainOwnerId:true,orbit:true,habitability:true}}}}}});
- res.json(serialize({sectors,planetCatalog}));
+ const discoveries=req.playerId?await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}}):[];
+ const known=new Set(discoveries.map(x=>x.planetId));
+ const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>(known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId||p.isMainPlanet)?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0})}))}));
+ res.json(serialize({sectors:safeSectors,planetCatalog}));
 });
 app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
