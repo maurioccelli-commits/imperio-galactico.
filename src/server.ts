@@ -63,6 +63,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section class="panel"><div class="map-subhead"><h3>Astillero</h3><span class="muted">Construcción de naves</span></div><div id="shipyard-status" class="muted">Consultando flotas…</div><div class="ship-grid" id="ship-grid"></div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>Unidades estacionadas</h3><span class="muted">Distribución por planeta</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🚀 Traslado de flotas</h3><span class="muted">Mover unidades entre planetas propios</span></div><div class="fleet-controls"><label>Origen<select id="move-origin"></select></label><label>Destino<select id="move-target"></select></label><label>Tipo de nave<select id="move-type"></select></label><label>Cantidad<input id="move-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-movement">Enviar flota</button></div><div id="move-status" class="notice">Prepará un traslado entre tus planetas.</div></section>
+<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🪐 Nueva colonia</h3><span class="muted">Fundar un asentamiento en un mundo descubierto</span></div><div class="fleet-controls"><label>Planeta de origen<select id="colony-origin"></select></label><label>Mundo objetivo<select id="colony-target"></select></label><label>Colonizadoras<input id="colony-count" type="number" min="1" max="5" value="1"></label><label>Cazas de escolta<input id="colony-fighters" type="number" min="0" value="0"></label><label>Corbetas de escolta<input id="colony-corvettes" type="number" min="0" value="0"></label><label>Fragatas de escolta<input id="colony-frigates" type="number" min="0" value="0"></label><label>Cruceros de escolta<input id="colony-cruisers" type="number" min="0" value="0"></label><button class="action" id="launch-colonization">Enviar convoy colonizador</button></div><div id="colony-status" class="notice">Descubrí primero un sistema con mundos habitables.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-system"><option value="">Seleccioná un sistema</option></select></label><label>Planeta objetivo<select id="explore-target" disabled><option value="">Primero seleccioná un sistema</option></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section>
@@ -130,10 +131,14 @@ function renderShipyard(){
 
 async function loadFleet(){
  try{
-  const [ships,missions,movements]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements")]);
+  const [ships,missions,movements,contacts]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/contacts")]);
   const galaxy=await api("/api/galaxy/sectors");
-  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderExplorationControls();renderMovementControls(missions);
+  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderFleetContacts(contacts.contacts||[]);renderExplorationControls();renderMovementControls(missions);
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
+}
+function renderFleetContacts(contacts){
+ const root=document.getElementById("fleet-contacts");if(!root)return;
+ root.innerHTML=contacts.length?contacts.map(contact=>'<article class="job-card"><div style="display:flex;justify-content:space-between;gap:10px"><b>⚠️ Convoy colonizador detectado</b><small>'+new Date(contact.arrivesAt).toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'})+'</small></div><small>Comandante: '+esc(contact.commanderName)+' · Destino: '+esc(contact.targetPlanet?.name||'Mundo registrado')+'</small><small class="muted">Contacto detectado por cartografía previa del mundo. Intercepción todavía no disponible.</small></article>').join(''):'<div class="empty">No hay convoyes enemigos detectados en mundos que conozcas.</div>';
 }
 function renderExplorationControls(){
   const origins=shipData?.planets||[],sectors=galaxyData?.sectors||[];
@@ -445,6 +450,20 @@ async function settleFleetMovements(playerId: string) {
   },{isolationLevel:"Serializable",timeout:15000});
  }
 }
+
+app.get("/api/galaxy/contacts",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ await settleFleetMovements(req.playerId);
+ const discoveries=await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}});
+ const planetIds=discoveries.map(item=>item.planetId);
+ if(!planetIds.length)return res.json({contacts:[]});
+ const contacts=await prisma.fleetMovement.findMany({
+  where:{playerId:{not:req.playerId},missionType:"colonize",status:"outbound",arrivesAt:{gt:new Date()},targetPlanetId:{in:planetIds}},
+  include:{player:{select:{commanderName:true}},targetPlanet:{select:{id:true,name:true}}},
+  orderBy:{arrivesAt:"asc"},take:50
+ });
+ return res.json({contacts:contacts.map(item=>({id:item.id,missionType:item.missionType,arrivesAt:item.arrivesAt,targetPlanet:item.targetPlanet,commanderName:item.player.commanderName}))});
+});
 
 app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
