@@ -63,7 +63,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>Unidades estacionadas</h3><span class="muted">Distribución por planeta</span></div><div id="fleet-list" class="empty">Sin naves registradas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🚀 Traslado de flotas</h3><span class="muted">Mover unidades entre planetas propios</span></div><div class="fleet-controls"><label>Origen<select id="move-origin"></select></label><label>Destino<select id="move-target"></select></label><label>Tipo de nave<select id="move-type"></select></label><label>Cantidad<input id="move-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-movement">Enviar flota</button></div><div id="move-status" class="notice">Prepará un traslado entre tus planetas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🪐 Nueva colonia</h3><span class="muted">Fundar un asentamiento en un mundo descubierto</span></div><div class="fleet-controls"><label>Planeta de origen<select id="colony-origin"></select></label><label>Mundo objetivo<select id="colony-target"></select></label><label>Colonizadoras<input id="colony-count" type="number" min="1" max="5" value="1"></label><label>Cazas de escolta<input id="colony-fighters" type="number" min="0" value="0"></label><label>Corbetas de escolta<input id="colony-corvettes" type="number" min="0" value="0"></label><label>Fragatas de escolta<input id="colony-frigates" type="number" min="0" value="0"></label><label>Cruceros de escolta<input id="colony-cruisers" type="number" min="0" value="0"></label><button class="action" id="launch-colonization">Enviar convoy colonizador</button></div><div id="colony-status" class="notice">Descubrí primero un sistema con mundos habitables.</div></section>
-<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-target"></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
+<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-system"><option value="">Seleccioná un sistema</option></select></label><label>Planeta objetivo<select id="explore-target" disabled><option value="">Primero seleccioná un sistema</option></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section>
 </div><div class="view" id="view-events"><div class="section-head"><h3>📅 Eventos galácticos</h3><span>Lo que está ocurriendo y lo que viene</span></div><section class="panel season-board" id="season-overview"><div class="muted">Cargando temporada…</div></section><div class="section-head"><h3>🌠 Calendario de acontecimientos</h3><span>Próximos y activos</span></div><section class="panel" id="season-events"><div class="muted">Consultando calendario…</div></section></div><div class="view" id="view-registry"><div class="section-head"><h3>📜 Registro imperial</h3><span>Hechos que ya sucedieron</span></div><section class="panel"><div class="map-subhead"><h3>Crónica del comandante</h3><span class="muted">Historial reciente</span></div><div id="registry-list" class="jobs"><div class="muted">Cargando registro…</div></div></section></div>
 <nav class="nav"><button class="active" data-view="home"><span>⌂</span>Comando</button><button data-view="buildings"><span>▦</span>Edificios</button><button data-view="research"><span>⌘</span>Tecnología</button><button data-view="galaxy"><span>✦</span>Galaxia</button><button data-view="fleet"><span>🚀</span>Flota</button><button data-view="events"><span>📅</span>Eventos</button><button data-view="registry"><span>📜</span>Registro</button></nav>
@@ -124,22 +124,43 @@ async function loadFleet(){
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
 }
 function renderExplorationControls(){
- const origins=shipData?.planets||[],systems=(galaxyData?.sectors||[]).flatMap(x=>x.systems||[]);
- const origin=document.getElementById("explore-origin"),target=document.getElementById("explore-target");
- const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
- origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
- const uniqueTargets=new Map();(galaxyData?.sectors||[]).forEach(sector=>(sector.systems||[]).forEach(system=>(system.planets||[]).forEach(p=>{if(!uniqueTargets.has(p.id))uniqueTargets.set(p.id,{sector,system,planet:p})})));target.innerHTML=[...uniqueTargets.values()].map(({sector,system,planet:p})=>'<option value="'+p.id+'">'+esc(sector.name)+' · Sistema '+sector.number+'-'+system.number+' · '+((planetDiscoveries.some(d=>d.planetId===p.id))?esc(p.name):"Mundo sin identificar")+' (órbita '+p.orbit+')</option>').join("");
- const launch=document.getElementById("launch-exploration");
- launch.disabled=!origins.length||!scouts.length||!systems.some(s=>(s.planets||[]).length);
- document.getElementById("explore-status").textContent=!origins.length?"No tenés planetas propios para organizar expediciones.":!scouts.length?"Necesitás construir naves exploradoras en el astillero.":"Exploradoras disponibles: "+scouts.reduce((n,x)=>n+x.quantity,0)+".";
- launch.onclick=async()=>{
-  const planetId=origin.value,targetPlanetId=target.value,quantity=Number(document.getElementById("explore-count").value);
-  launch.disabled=true;
-  try{const result=await api("/api/galaxy/explore",{method:"POST",body:JSON.stringify({planetId,targetPlanetId,quantity})});document.getElementById("explore-status").textContent="Expedición iniciada. Llegada estimada: "+new Date(result.arrivesAt).toLocaleString("es-AR");await loadFleet()}
-  catch(e){document.getElementById("explore-status").textContent=e.message;launch.disabled=false}
- };
-}
-
+  const origins=shipData?.planets||[],sectors=galaxyData?.sectors||[];
+  const origin=document.getElementById("explore-origin"),systemSelect=document.getElementById("explore-system"),target=document.getElementById("explore-target");
+  const scouts=(shipData?.ships||[]).filter(x=>x.shipType==="scout");
+  const availableSystems=[];
+  sectors.forEach(sector=>(sector.systems||[]).forEach(system=>{
+    const available=(system.planets||[]).filter(p=>!p.ownerId&&!p.mainOwnerId&&!p.isMainPlanet);
+    if(available.length)availableSystems.push({sector,system,planets:available});
+  }));
+  origin.innerHTML=origins.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+  const previousSystem=systemSelect.value;
+  systemSelect.innerHTML='<option value="">Seleccioná un sistema</option>'+availableSystems.map(({sector,system,planets})=>'<option value="'+system.id+'">'+esc(sector.name)+' · Sistema '+sector.number+'-'+system.number+' ('+planets.length+' mundos disponibles)</option>').join("");
+  if(availableSystems.some(x=>x.system.id===previousSystem))systemSelect.value=previousSystem;
+  const renderTargetOptions=()=>{
+    const selected=availableSystems.find(x=>x.system.id===systemSelect.value);
+    if(!selected){target.innerHTML='<option value="">Primero seleccioná un sistema</option>';target.disabled=true;return}
+    const catalog=galaxyData?.planetCatalog||{};
+    target.innerHTML='<option value="">Seleccioná un planeta</option>'+selected.planets.map(p=>{
+      const discovered=planetDiscoveries.some(d=>d.planetId===p.id);
+      const meta=discovered?(catalog[p.planetType]||{}):{};
+      const details=discovered?' · '+esc(p.name)+' · '+esc(meta.name||p.planetType)+' · '+esc(p.size)+' · '+(meta.habitability??p.habitability??0)+'% hab.':' · Mundo sin identificar';
+      return '<option value="'+p.id+'">Órbita '+p.orbit+details+'</option>';
+    }).join("");
+    target.disabled=false;
+  };
+  systemSelect.onchange=renderTargetOptions;
+  renderTargetOptions();
+  const launch=document.getElementById("launch-exploration");
+  launch.disabled=!origins.length||!scouts.length||!availableSystems.length;
+  document.getElementById("explore-status").textContent=!origins.length?"No tenés planetas propios para organizar expediciones.":!scouts.length?"Necesitás construir naves exploradoras en el astillero.":!availableSystems.length?"No quedan planetas sin colonizar para explorar.":"Exploradoras disponibles: "+scouts.reduce((n,x)=>n+x.quantity,0)+".";
+  launch.onclick=async()=>{
+   const planetId=origin.value,targetPlanetId=target.value,quantity=Number(document.getElementById("explore-count").value);
+   if(!systemSelect.value||!targetPlanetId){document.getElementById("explore-status").textContent="Seleccioná primero un sistema y después un planeta.";return}
+   launch.disabled=true;
+   try{const result=await api("/api/galaxy/explore",{method:"POST",body:JSON.stringify({planetId,targetPlanetId,quantity})});document.getElementById("explore-status").textContent="Expedición iniciada. Llegada estimada: "+new Date(result.arrivesAt).toLocaleString("es-AR");await loadFleet()}
+   catch(e){document.getElementById("explore-status").textContent=e.message;launch.disabled=false}
+  };
+ }
 function renderMovementControls(missionData){
  const planets=shipData?.planets||[],systems=(galaxyData?.sectors||[]).flatMap(s=>s.systems||[]);
  const origin=document.getElementById("move-origin"),target=document.getElementById("move-target"),type=document.getElementById("move-type");
