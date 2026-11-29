@@ -47,7 +47,7 @@ function validateInitData(raw: string, botToken: string): TelegramUser | null {
   }
 }
 
-function requireTelegram(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export function requireTelegram(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) return res.status(503).json({ error: "La autenticación de Telegram no está configurada." });
 
