@@ -65,7 +65,7 @@ Subí estos archivos al repositorio GitHub conectado a Railway. Conservá el ser
 
 Se agregó el primer endpoint de identidad para una futura Mini App:
 
-- `GET /api/telegram/auth/me`
+- `POST /api/telegram/webhook` (webhook de comandos `/start` y `/help`).\n- `GET /api/telegram/auth/me`
 - Envía el encabezado `Authorization: tma <Telegram.WebApp.initData>`.
 - El servidor valida la firma HMAC-SHA-256 usando `TELEGRAM_BOT_TOKEN`, comprueba que `auth_date` no tenga más de 10 minutos y devuelve si ese ID de Telegram ya está asociado a un comandante.
 - No se utiliza `initDataUnsafe` como fuente de identidad.
@@ -73,3 +73,11 @@ Se agregó el primer endpoint de identidad para una futura Mini App:
 **Estado:** esto todavía no es el bot completo ni una Mini App operativa. No se configuró webhook, botón de apertura, ni URL de Mini App en BotFather. Tampoco se habilitó la vinculación de cuentas heredadas: `Aetheriusar` permanece intacta y no se asigna a nadie automáticamente. El próximo paso es implementar códigos de recuperación de un solo uso para reclamar cuentas antiguas y autorización por propietario antes de habilitar acciones de juego.
 
 No desplegar esta rama en producción todavía. Las rutas de juego y desarrollo existentes siguen sin autenticación y deben permanecer cerradas a jugadores reales.
+
+### Variables adicionales para el bot (rama experimental)
+
+- `TELEGRAM_BOT_TOKEN`: token del bot, guardado como secreto en Railway.
+- `TELEGRAM_WEBHOOK_SECRET`: secreto aleatorio propio de al menos 32 caracteres; Telegram lo enviará en el encabezado de verificación.
+- `TELEGRAM_MINI_APP_URL`: URL HTTPS pública de la Mini App cuando esté publicada.
+
+El webhook responde a `/start` y `/help`. Cuando exista una URL HTTPS de Mini App, el bot mostrará un botón para abrirla. La ruta del webhook es `/api/telegram/webhook`; todavía hay que registrar esa URL en Telegram mediante `setWebhook`. No se registra automáticamente ni se debe desplegar hasta completar el resto de controles de acceso.
