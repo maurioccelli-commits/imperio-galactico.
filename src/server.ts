@@ -66,7 +66,7 @@ button{font:inherit;cursor:pointer;color:inherit}.shell{max-width:1100px;margin:
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>📡 Contactos detectados</h3><span class="muted">Convoyes enemigos en mundos cartografiados</span></div><div id="fleet-contacts" class="jobs"><div class="muted">Buscando señales de flotas…</div></div><div class="fleet-controls" style="margin-top:12px"><label>Contacto objetivo<select id="intercept-contact"><option value="">Seleccioná un convoy detectado</option></select></label><label>Planeta de salida<select id="intercept-origin"></select></label><label>Cazas interceptores<input id="intercept-fighter" type="number" min="0" max="100" value="0"></label><label>Corbetas<input id="intercept-corvette" type="number" min="0" max="100" value="0"></label><label>Fragatas<input id="intercept-frigate" type="number" min="0" max="100" value="0"></label><label>Cruceros<input id="intercept-cruiser" type="number" min="0" max="100" value="0"></label><button class="action" id="preview-interception">Calcular alcance y tiempo</button><button class="action" id="launch-interception" disabled>Despachar intercepción</button></div><div id="intercept-preview" class="notice">Elegí un contacto y una flota militar. Esta comprobación no envía naves ni consume recursos.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🪐 Nueva colonia</h3><span class="muted">Fundar un asentamiento en un mundo descubierto</span></div><div class="fleet-controls"><label>Planeta de origen<select id="colony-origin"></select></label><label>Mundo objetivo<select id="colony-target"></select></label><label>Colonizadoras<input id="colony-count" type="number" min="1" max="5" value="1"></label><label>Cazas de escolta<input id="colony-fighters" type="number" min="0" value="0"></label><label>Corbetas de escolta<input id="colony-corvettes" type="number" min="0" value="0"></label><label>Fragatas de escolta<input id="colony-frigates" type="number" min="0" value="0"></label><label>Cruceros de escolta<input id="colony-cruisers" type="number" min="0" value="0"></label><button class="action" id="launch-colonization">Enviar convoy colonizador</button></div><div id="colony-status" class="notice">Descubrí primero un sistema con mundos habitables.</div></section>
 <section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🔭 Nueva expedición</h3><span class="muted">Enviar exploradoras a otro sistema</span></div><p class="map-note">Las exploradoras consumen combustible y permanecen fuera de servicio hasta completar el viaje de ida y vuelta.</p><div class="fleet-controls"><label>Planeta de origen<select id="explore-origin"></select></label><label>Sistema objetivo<select id="explore-system"><option value="">Seleccioná un sistema</option></select></label><label>Planeta objetivo<select id="explore-target" disabled><option value="">Primero seleccioná un sistema</option></select></label><label>Naves exploradoras<input id="explore-count" type="number" min="1" max="100" value="1"></label><button class="action" id="launch-exploration">Iniciar expedición</button></div><div id="explore-status" class="notice">Prepará una expedición para descubrir nuevos sistemas.</div></section>
-<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section>
+<section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🛰️ Expediciones y movimientos</h3><span class="muted">Estado de las misiones</span></div><div id="fleet-missions" class="empty">Consultando misiones…</div></section><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>⚔️ Informes de combate</h3><span class="muted">Intercepciones resueltas</span></div><div id="fleet-battles" class="jobs"><div class="muted">Consultando informes…</div></div></section>
 </div><div class="view" id="view-events"><div class="section-head"><h3>📅 Eventos galácticos</h3><span>Lo que está ocurriendo y lo que viene</span></div><section class="panel season-board" id="season-overview"><div class="muted">Cargando temporada…</div></section><div class="section-head"><h3>🌠 Calendario de acontecimientos</h3><span>Próximos y activos</span></div><section class="panel" id="season-events"><div class="muted">Consultando calendario…</div></section></div><div class="view" id="view-registry"><div class="section-head"><h3>📜 Registro imperial</h3><span>Hechos que ya sucedieron</span></div><section class="panel"><div class="map-subhead"><h3>Crónica del comandante</h3><span class="muted">Construcciones, investigaciones y descubrimientos</span></div><div id="registry-list" class="jobs"><div class="muted">Cargando registro…</div></div></section><section class="panel" style="margin-top:12px"><div class="map-subhead"><h3>🚀 Registro de flotas</h3><span class="muted">Movimientos finalizados y fallidos</span></div><div id="fleet-history" class="jobs"><div class="muted">Cargando historial de flotas…</div></div></section></div>
 <nav class="nav"><button class="active" data-view="home"><span>⌂</span>Comando</button><button data-view="buildings"><span>▦</span>Edificios</button><button data-view="research"><span>⌘</span>Tecnología</button><button data-view="galaxy"><span>✦</span>Galaxia</button><button data-view="fleet"><span>🚀</span>Flota</button><button data-view="events"><span>📅</span>Eventos</button><button data-view="registry"><span>📜</span>Registro</button></nav>
 </section></main>
@@ -131,10 +131,19 @@ function renderShipyard(){
 
 async function loadFleet(){
  try{
-  const [ships,missions,movements,contacts]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/contacts")]);
+  const [ships,missions,movements,contacts,battles]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/contacts"),api("/api/galaxy/battles")]);
   const galaxy=await api("/api/galaxy/sectors");
-  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderFleetContacts(contacts.contacts||[]);renderExplorationControls();renderMovementControls(missions);
+  shipData=ships;galaxyData=galaxy;planetDiscoveries=missions.planetDiscoveries||[];renderGalaxy();renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderFleetContacts(contacts.contacts||[]);renderBattleReports(battles.battles||[]);renderExplorationControls();renderMovementControls(missions);
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
+}
+function renderBattleReports(battles){
+ const root=document.getElementById("fleet-battles");if(!root)return;
+ root.innerHTML=battles.length?battles.map(b=>{
+  const own=b.isAttacker?"Tu flota":"Flota defensora",opponent=b.opponentName||"Comandante rival";
+  const outcome=b.outcome==="attacker_victory"?(b.isAttacker?"Victoria":"Derrota"):(b.isAttacker?"Intercepción rechazada":"Defensa exitosa");
+  const losses=Object.entries(b.isAttacker?b.attackerLosses:b.defenderLosses).map(([type,q])=>type+" × "+q).join(", ")||"Sin bajas";
+  return '<article class="job-card"><b>⚔️ '+esc(outcome)+'</b><small>'+esc(own)+' · Rival: '+esc(opponent)+' · Objetivo: '+esc(b.targetPlanetName||"Mundo")+'</small><small>Potencia propia: '+(b.isAttacker?b.attackPower:b.defensePower)+' · Potencia rival: '+(b.isAttacker?b.defensePower:b.attackPower)+'</small><small>Bajas propias: '+esc(losses)+'</small><small class="muted">'+new Date(b.createdAt).toLocaleString("es-AR")+'</small></article>';
+ }).join(""):'<div class="empty">Todavía no hay combates registrados.</div>';
 }
 function renderFleetContacts(contacts){
  const root=document.getElementById("fleet-contacts");if(!root)return;
@@ -639,6 +648,18 @@ async function settleFleetMovements(playerId: string) {
   },{isolationLevel:"Serializable",timeout:15000});
  }
 }
+
+app.get("/api/galaxy/battles",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const battles=await prisma.battleReport.findMany({where:{OR:[{attackerPlayerId:req.playerId},{defenderPlayerId:req.playerId}]},orderBy:{createdAt:"desc"},take:30});
+ const playerIds=[...new Set(battles.flatMap(b=>[b.attackerPlayerId,b.defenderPlayerId]))];
+ const [players,planets]=await Promise.all([
+  prisma.player.findMany({where:{id:{in:playerIds}},select:{id:true,commanderName:true}}),
+  prisma.planet.findMany({where:{id:{in:battles.map(b=>b.targetPlanetId)}},select:{id:true,name:true}})
+ ]);
+ const playerNames=new Map(players.map(p=>[p.id,p.commanderName])),planetNames=new Map(planets.map(p=>[p.id,p.name]));
+ return res.json(serialize({battles:battles.map(b=>({id:b.id,isAttacker:b.attackerPlayerId===req.playerId,opponentName:playerNames.get(b.attackerPlayerId===req.playerId?b.defenderPlayerId:b.attackerPlayerId)||"Comandante",targetPlanetName:planetNames.get(b.targetPlanetId)||"Mundo",outcome:b.outcome,attackPower:b.attackPower,defensePower:b.defensePower,attackerLosses:b.attackerLosses,defenderLosses:b.defenderLosses,createdAt:b.createdAt}))}));
+});
 
 app.get("/api/galaxy/contacts",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
