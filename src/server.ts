@@ -284,11 +284,12 @@ app.get("/api/players/:id", async (req: AuthenticatedRequest, res) => {
 
 app.post("/api/planets/:id/rename", async (req: AuthenticatedRequest, res) => {
   if (!req.playerId) return res.status(401).json({ error: "Sesión no válida." });
+  const planetId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const parsed = z.object({ name: z.string().trim().min(3).max(24) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "El nombre debe tener entre 3 y 24 caracteres." });
   try {
     const planet = await prisma.planet.findFirst({
-      where: { id: req.params.id, OR: [{ ownerId: req.playerId }, { mainOwnerId: req.playerId }] }
+      where: { id: planetId, OR: [{ ownerId: req.playerId }, { mainOwnerId: req.playerId }] }
     });
     if (!planet) return res.status(404).json({ error: "Ese mundo no pertenece a tu imperio." });
     const duplicate = await prisma.planet.findFirst({
