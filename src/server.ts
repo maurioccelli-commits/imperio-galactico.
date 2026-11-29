@@ -29,7 +29,7 @@ header{padding:12px 0 18px}h1{margin:0;font-size:clamp(26px,5vw,36px)}.muted{col
 .card{background:#141e35;border:1px solid #2b3b5d;border-radius:15px;padding:16px;margin:12px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px}.item{background:#0c1529;border:1px solid #293958;border-radius:11px;padding:11px}.item b{display:block;font-size:19px;margin-top:5px}
 button{font:inherit;padding:11px 14px;border:0;border-radius:9px;background:#536dfe;color:#fff;width:100%;margin-top:8px}
-button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293958}.notice{background:#202d49;padding:12px;border-radius:9px;margin-top:10px}
+button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293958}.job{padding:12px 0;border-bottom:1px solid #293958}.job:last-child{border-bottom:0}.jobbar{height:8px;background:#293958;border-radius:99px;overflow:hidden;margin:8px 0}.jobbar>span{display:block;height:100%;background:#536dfe;border-radius:99px;width:0}.jobmeta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.notice{background:#202d49;padding:12px;border-radius:9px;margin-top:10px}
 </style></head><body>
 <header><h1>🚀 Imperio Galáctico</h1><div class="muted">Centro de mando · acceso seguro por Telegram</div></header>
 <section class="card"><div id="status">Verificando identidad de Telegram…</div></section>
@@ -46,6 +46,17 @@ const authHeaders=()=>({Authorization:'tma '+(tg?.initData||''),'content-type':'
 const labels={iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal',fuel:'Combustible',food:'Alimentos',credits:'Créditos',energy:'Energía'};
 const buildingNames={iron_mine:'Mina de hierro',titanium_mine:'Mina de titanio',uranium_mine:'Mina de uranio',crystal_mine:'Mina de cristal',fuel_refinery:'Refinería',farm:'Granja',power_plant:'Central energética',warehouse:'Almacén',barracks:'Cuartel',laboratory:'Laboratorio',shipyard:'Astillero'};
 const fmt=n=>Number(n||0).toLocaleString('es-AR');
+const remaining=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(seconds/3600);const m=Math.floor((seconds%3600)/60);const s=seconds%60;return h>0?h+' h '+m+' min':m>0?m+' min '+s+' s':s+' s'};
+function updateConstructionCountdowns(){
+ const now=Date.now();
+ document.querySelectorAll('[data-job-start]').forEach(el=>{
+  const start=Number(el.dataset.jobStart),end=Number(el.dataset.jobEnd),duration=Math.max(1,end-start);
+  const progress=Math.max(0,Math.min(100,((now-start)/duration)*100));
+  const bar=el.querySelector('.jobbar>span');if(bar)bar.style.width=progress+'%';
+  const label=el.querySelector('[data-job-countdown]');
+  if(label)label.textContent=now>=end?'Finalizando…':remaining(end-now)+' restantes';
+ });
+}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
 async function refresh(){
  const me=await api('/api/telegram/auth/me');
@@ -72,10 +83,21 @@ async function refresh(){
  const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));
  document.getElementById('buildings').innerHTML=catalog.map(b=>'<div class="building"><b>'+buildingNames[b.type]+'</b><div class="muted">Nivel '+(levels[b.type]||0)+'</div><button data-type="'+b.type+'">'+(levels[b.type]?'Mejorar':'Construir')+'</button></div>').join('');
  document.querySelectorAll('#buildings button').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/planets/'+encodeURIComponent(id)+'/buildings',{method:'POST',body:JSON.stringify({buildingType:button.dataset.type})});await refresh()}catch(e){statusEl.textContent=e.message;button.disabled=false}}));
- document.getElementById('jobs').textContent=p.constructionJobs.length?p.constructionJobs.map(j=>(buildingNames[j.buildingType]||j.buildingType)+' · nivel '+j.targetLevel+' · '+(j.status==='completed'?'Completado':'En curso hasta '+new Date(j.completesAt).toLocaleString('es-AR'))).join(' | '):'No hay construcciones en curso.';
+ const jobs=p.constructionJobs||[];
+ document.getElementById('jobs').innerHTML=jobs.length?jobs.map(j=>{
+  if(j.status==='completed')return '<div class="job"><b>'+(buildingNames[j.buildingType]||j.buildingType)+'</b><div class="muted">Nivel '+j.targetLevel+' · <strong>Completado</strong></div></div>';
+  const start=Date.parse(j.startedAt),end=Date.parse(j.completesAt);
+  return '<div class="job" data-job-start="'+start+'" data-job-end="'+end+'"><div class="jobmeta"><b>'+(buildingNames[j.buildingType]||j.buildingType)+'</b><span class="muted">Nivel '+j.targetLevel+'</span></div><div class="jobbar"><span></span></div><div class="muted" data-job-countdown></div><div class="muted">Finalización estimada: '+new Date(end).toLocaleString('es-AR')+'</div></div>';
+ }).join(''):'No hay construcciones en curso.';
+ updateConstructionCountdowns();
  statusEl.textContent='Identidad verificada. Sesión de Telegram activa.';
 }
-if(tg){tg.ready();tg.expand();refresh().catch(e=>statusEl.textContent=e.message)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
+if(tg){
+ tg.ready();tg.expand();
+ refresh().catch(e=>statusEl.textContent=e.message);
+ setInterval(updateConstructionCountdowns,1000);
+ setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000);
+}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
 </script></body></html>`);
 });
 
