@@ -22,6 +22,7 @@ model Player {
   ships Ship[]
   fleetMissions FleetMission[]
   discoveries SystemDiscovery[]
+  testGrants TestGrant[]
 }
 
 model Sector {
@@ -217,4 +218,13 @@ model SystemDiscovery {
   player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   system     StarSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
   @@unique([playerId, systemId])
+}
+
+
+model TestGrant {
+  id        String   @id
+  playerId  String
+  grantedAt DateTime @default(now())
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@index([playerId])
 }

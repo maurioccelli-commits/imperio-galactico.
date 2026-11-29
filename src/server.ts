@@ -603,6 +603,51 @@ app.get("/api/buildings", (_req, res) => {
   })));
 });
 
+async function applyAetheriusarTestGrantOnce() {
+  const playerId = "cmwzjtp0t0000p81oqoxowe1g";
+  const planetId = "cmwzjtp0v0001p81ogvyq7oau";
+  const grantId = "aetheriusar-exploration-colonization-20261129";
+  const player = await prisma.player.findUnique({ where: { id: playerId }, select: { id: true, commanderName: true } });
+  if (!player || player.commanderName.toLowerCase() !== "aetheriusar") {
+    console.warn("Paquete de pruebas omitido: no se encontró el comandante Aetheriusar esperado.");
+    return;
+  }
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.testGrant.create({ data: { id: grantId, playerId } });
+      const capital = await tx.planet.findFirst({ where: { id: planetId, mainOwnerId: playerId } });
+      if (!capital) throw new Error("No se encontró la capital original de Aetheriusar; se cancela el paquete.");
+      await tx.planet.update({
+        where: { id: planetId },
+        data: {
+          iron: { increment: 100000n }, titanium: { increment: 50000n },
+          crystal: { increment: 30000n }, uranium: { increment: 20000n },
+          fuel: { increment: 50000n }, food: { increment: 50000n },
+          credits: { increment: 100000n }, energy: { increment: 20000n }
+        }
+      });
+      const fleet = [
+        ["scout", 20], ["transport", 10], ["fighter", 10],
+        ["corvette", 5], ["colonizer", 5]
+      ] as const;
+      for (const [shipType, quantity] of fleet) {
+        await tx.ship.upsert({
+          where: { playerId_planetId_shipType: { playerId, planetId, shipType } },
+          create: { playerId, planetId, shipType, quantity },
+          update: { quantity: { increment: quantity } }
+        });
+      }
+    });
+    console.log("Paquete de pruebas de exploración y colonización aplicado una sola vez a Aetheriusar.");
+  } catch (error) {
+    if ((error as any)?.code === "P2002") {
+      console.log("El paquete de pruebas de Aetheriusar ya había sido aplicado; no se duplicó.");
+      return;
+    }
+    throw error;
+  }
+}
+
 function serialize(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item));
 }
@@ -611,6 +656,7 @@ const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "0.0.0.0", () => {
   console.log(`Imperio Galáctico API escuchando en :${port}`);
   void registerTelegramWebhook();
+  void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
   void ensureActiveSeason(prisma).catch(error => console.error("No se pudo inicializar la temporada:", error));
   void ensureGalaxy(prisma).catch(error => console.error("No se pudo inicializar la galaxia:", error));
 });
