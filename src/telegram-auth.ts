@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { prisma } from "./db.js";
 
@@ -63,6 +63,56 @@ export function requireTelegram(req: AuthenticatedRequest, res: Response, next: 
 }
 
 export const telegramAuthRouter = Router();
+
+const claimAttempts = new Map<number, { count: number; resetAt: number }>();
+const CLAIM_WINDOW_MS = 15 * 60 * 1000;
+const CLAIM_MAX_ATTEMPTS = 5;
+
+telegramAuthRouter.post("/claim-legacy", requireTelegram, async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.telegramUser!;
+  const now = Date.now();
+  const attempt = claimAttempts.get(user.id);
+  if (attempt && attempt.resetAt > now && attempt.count >= CLAIM_MAX_ATTEMPTS) {
+    return res.status(429).json({ error: "Demasiados intentos. Esperá 15 minutos antes de volver a probar." });
+  }
+  if (!attempt || attempt.resetAt <= now) claimAttempts.set(user.id, { count: 1, resetAt: now + CLAIM_WINDOW_MS });
+  else attempt.count += 1;
+
+  const configuredHash = process.env.LEGACY_CLAIM_CODE_HASH ?? "";
+  const playerId = process.env.LEGACY_CLAIM_PLAYER_ID ?? "";
+  const expiresAt = Date.parse(process.env.LEGACY_CLAIM_EXPIRES_AT ?? "");
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(code) ||
+      !/^[a-f0-9]{64}$/i.test(configuredHash) ||
+      !playerId || !Number.isFinite(expiresAt) || expiresAt <= now) {
+    return res.status(400).json({ error: "El código no es válido o ha vencido." });
+  }
+
+  const suppliedHash = createHash("sha256").update(code).digest();
+  const expectedHash = Buffer.from(configuredHash, "hex");
+  if (expectedHash.length !== suppliedHash.length || !timingSafeEqual(suppliedHash, expectedHash)) {
+    return res.status(400).json({ error: "El código no es válido o ha vencido." });
+  }
+
+  try {
+    const alreadyLinked = await prisma.player.findUnique({
+      where: { telegramId: String(user.id) },
+      select: { id: true }
+    });
+    if (alreadyLinked) return res.status(409).json({ error: "Este Telegram ya está vinculado a un comandante." });
+
+    const result = await prisma.player.updateMany({
+      where: { id: playerId, telegramId: null },
+      data: { telegramId: String(user.id) }
+    });
+    if (result.count !== 1) return res.status(409).json({ error: "La cuenta ya fue vinculada o no está disponible." });
+
+    claimAttempts.delete(user.id);
+    return res.json({ linked: true, message: "Cuenta vinculada correctamente. Volvé a abrir la Mini App." });
+  } catch {
+    return res.status(503).json({ error: "No se pudo completar la vinculación. Intentá nuevamente más tarde." });
+  }
+});
 
 telegramAuthRouter.get("/me", requireTelegram, async (req: AuthenticatedRequest, res: Response) => {
   const telegramId = String(req.telegramUser!.id);
