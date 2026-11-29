@@ -22,47 +22,53 @@ app.get("/health", (_req, res) => {
 app.get("/", (_req, res) => {
   res.type("html").send(`<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 <title>Imperio Galáctico</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{font-family:system-ui;background:#090f1f;color:#eef2ff;max-width:1000px;margin:24px auto;padding:0 16px}
-header{padding:12px 0 20px}h1{margin:0;font-size:clamp(26px,5vw,38px)}h2{margin:0 0 12px;font-size:20px}.sub{color:#aab8d5}
-.card{background:#141e35;border:1px solid #2b3b5d;border-radius:16px;padding:18px;margin:14px 0}
-input,button{font:inherit;padding:11px 13px;border-radius:9px;border:1px solid #405276;margin:5px 5px 5px 0;max-width:100%}
-input{background:#0c1529;color:#fff}button{background:#536dfe;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.resource{background:#0c1529;border:1px solid #293958;border-radius:12px;padding:12px}.resource b{display:block;font-size:20px;margin-top:5px}.muted{color:#aab8d5;font-size:13px}
-.buildings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.building{background:#0c1529;border:1px solid #293958;border-radius:12px;padding:13px}.building button{width:100%}
-#dashboard{display:none}.notice{padding:10px;border-radius:9px;background:#202d49;margin-top:10px}.planet-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
+:root{color-scheme:dark}*{box-sizing:border-box}body{font-family:system-ui;background:#090f1f;color:#eef2ff;max-width:900px;margin:18px auto;padding:0 14px}
+header{padding:12px 0 18px}h1{margin:0;font-size:clamp(26px,5vw,36px)}.muted{color:#aab8d5;font-size:13px}
+.card{background:#141e35;border:1px solid #2b3b5d;border-radius:15px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px}.item{background:#0c1529;border:1px solid #293958;border-radius:11px;padding:11px}.item b{display:block;font-size:19px;margin-top:5px}
+button{font:inherit;padding:11px 14px;border:0;border-radius:9px;background:#536dfe;color:#fff;width:100%;margin-top:8px}
+button:disabled{opacity:.5}.building{padding:12px 0;border-bottom:1px solid #293958}.notice{background:#202d49;padding:12px;border-radius:9px;margin-top:10px}
 </style></head><body>
-<header><h1>🚀 Imperio Galáctico</h1><div class="sub">Panel de comandante · versión 0.7.0</div></header>
-<section class="card"><h2>Buscar comandante</h2><p class="muted">Ingresá el nombre exacto para abrir su planeta principal.</p>
-<input id="searchName" placeholder="Ej.: Aetheriusar" maxlength="24"><button id="searchBtn" onclick="searchPlayer()">Abrir planeta</button><div id="searchMessage" class="muted"></div></section>
-<section id="dashboard">
-<div class="card"><div class="planet-title"><div><div class="muted" id="commanderLabel"></div><h2 id="planetName">Planeta</h2><div class="muted" id="planetMeta"></div></div><button onclick="refreshPlanet()">Actualizar</button></div></div>
-<div class="card"><h2>Recursos planetarios</h2><div id="resources" class="grid"></div></div>
-<div class="card"><h2>Población y trabajo</h2><div id="population" class="grid"></div></div>
-<div class="card"><h2>Edificios</h2><div id="buildingList" class="buildings"></div></div>
-<div class="card"><h2>Construcciones en curso</h2><div id="jobs"></div></div>
-<div class="card"><div class="muted">Los valores de costos, producción y duración son parámetros iniciales de prueba y podrán equilibrarse durante las pruebas.</div></div>
+<header><h1>🚀 Imperio Galáctico</h1><div class="muted">Centro de mando · acceso seguro por Telegram</div></header>
+<section class="card"><div id="status">Verificando identidad de Telegram…</div></section>
+<section id="game" hidden>
+ <section class="card"><div class="muted" id="commander"></div><h2 id="planet">Planeta principal</h2><div class="muted" id="population"></div></section>
+ <section class="card"><h3>Recursos</h3><div class="grid" id="resources"></div></section>
+ <section class="card"><h3>Edificios</h3><div id="buildings"></div></section>
+ <section class="card"><h3>Construcciones</h3><div id="jobs"></div></section>
 </section>
-<section class="card"><details><summary>Herramientas de prueba</summary><p><button onclick="health()">Comprobar conexión</button></p><pre id="health">Sin comprobar</pre>
-<h3>Crear comandante de prueba</h3><input id="newName" placeholder="Nombre del comandante" maxlength="24"><button onclick="createPlayer()">Crear comandante</button><pre id="created"></pre>
-<h3>Generar galaxia</h3><button onclick="generate()">Generar 2 sectores (sin duplicar los existentes)</button><pre id="galaxy"></pre></details></section>
 <script>
-let currentPlanetId=null,currentCommander='';
-const labels={iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal',fuel:'Combustible',food:'Alimentos',credits:'Créditos galácticos',energy:'Energía'};
-const buildingLabels={iron_mine:'Mina de hierro',titanium_mine:'Mina de titanio',uranium_mine:'Mina de uranio',crystal_mine:'Mina de cristal',fuel_refinery:'Refinería de combustible',farm:'Granja',power_plant:'Central energética',warehouse:'Almacén',barracks:'Cuartel',laboratory:'Laboratorio',shipyard:'Astillero'};
+const tg=window.Telegram?.WebApp;
+const statusEl=document.getElementById('status');
+const authHeaders=()=>({Authorization:'tma '+(tg?.initData||''),'content-type':'application/json'});
+const labels={iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal',fuel:'Combustible',food:'Alimentos',credits:'Créditos',energy:'Energía'};
+const buildingNames={iron_mine:'Mina de hierro',titanium_mine:'Mina de titanio',uranium_mine:'Mina de uranio',crystal_mine:'Mina de cristal',fuel_refinery:'Refinería',farm:'Granja',power_plant:'Central energética',warehouse:'Almacén',barracks:'Cuartel',laboratory:'Laboratorio',shipyard:'Astillero'};
 const fmt=n=>Number(n||0).toLocaleString('es-AR');
-async function api(url,opts){const r=await fetch(url,opts);let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||('Error HTTP '+r.status));return d}
-async function searchPlayer(){const name=document.querySelector('#searchName').value.trim(),msg=document.querySelector('#searchMessage');if(!name){msg.textContent='Escribí el nombre del comandante.';return}msg.textContent='Buscando...';document.querySelector('#searchBtn').disabled=true;try{const d=await api('/api/players/search?commanderName='+encodeURIComponent(name));if(!d.matches?.length){msg.textContent='No se encontró ese comandante.';return}const player=d.matches[0];if(d.matches.length>1)msg.textContent='Hay varios comandantes con ese nombre; se muestra el más antiguo.';else msg.textContent='Comandante encontrado: '+player.commanderName;currentCommander=player.commanderName;currentPlanetId=player.mainPlanet?.id;if(!currentPlanetId){msg.textContent='El comandante no tiene planeta principal asignado.';return}document.querySelector('#dashboard').style.display='block';await refreshPlanet()}catch(e){msg.textContent=e.message}finally{document.querySelector('#searchBtn').disabled=false}}
-async function refreshPlanet(){if(!currentPlanetId)return;try{const [p,catalog]=await Promise.all([api('/api/planets/'+encodeURIComponent(currentPlanetId)+'/summary'),api('/api/buildings')]);document.querySelector('#commanderLabel').textContent='Comandante: '+currentCommander;document.querySelector('#planetName').textContent=p.name;document.querySelector('#planetMeta').textContent='Planeta principal · '+fmt(p.population)+' habitantes';document.querySelector('#resources').innerHTML=Object.entries(labels).map(([k,v])=>'<div class="resource"><span class="muted">'+v+'</span><b>'+fmt(p.resources[k])+'</b></div>').join('');document.querySelector('#population').innerHTML='<div class="resource"><span class="muted">Habitantes</span><b>'+fmt(p.population)+'</b></div><div class="resource"><span class="muted">Trabajadores</span><b>'+fmt(p.workers)+'</b></div><div class="resource"><span class="muted">Capacidad de almacén</span><b>'+fmt(p.storage.standardCapacity)+'</b></div>';
-const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));document.querySelector('#buildingList').innerHTML=catalog.map(b=>{const level=levels[b.type]||0,c=b.baseCost;const production=Object.entries(b.hourlyProduction||{}).map(([k,v])=>fmt(v)+' '+(labels[k]||k)+'/h').join(', ')||'Sin producción directa';return '<div class="building"><b>'+buildingLabels[b.type]+'</b><div class="muted">Nivel '+level+' · '+production+'</div><div class="muted">Costo base: '+fmt(c.iron)+' hierro, '+fmt(c.titanium)+' titanio, '+fmt(c.crystal)+' cristal</div><button onclick="construct(this.dataset.type)" data-type="'+b.type+'">'+(level?'Mejorar':'Construir')+'</button></div>'}).join('');
-document.querySelector('#jobs').innerHTML=p.constructionJobs.length?p.constructionJobs.map(j=>'<div class="notice">'+(buildingLabels[j.buildingType]||j.buildingType)+' · nivel '+j.targetLevel+' · '+(j.status==='completed'?'Completado':'En curso, finaliza '+new Date(j.completesAt).toLocaleString('es-AR'))+'</div>').join(''):'No hay construcciones en curso.'}catch(e){document.querySelector('#searchMessage').textContent='No se pudo actualizar: '+e.message}}
-async function construct(type){if(!currentPlanetId)return;try{await api('/api/planets/'+encodeURIComponent(currentPlanetId)+'/buildings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({buildingType:type})});document.querySelector('#searchMessage').textContent='Construcción iniciada.';await refreshPlanet()}catch(e){document.querySelector('#searchMessage').textContent=e.message;await refreshPlanet()}}
-async function health(){try{document.querySelector('#health').textContent=JSON.stringify(await api('/health'),null,2)}catch(e){document.querySelector('#health').textContent=e.message}}
-async function createPlayer(){try{document.querySelector('#created').textContent=JSON.stringify(await api('/api/dev/players',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({commanderName:document.querySelector('#newName').value})}),null,2)}catch(e){document.querySelector('#created').textContent=e.message}}
-async function generate(){try{document.querySelector('#galaxy').textContent=JSON.stringify(await api('/api/dev/galaxy/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sectorCount:2})}),null,2)}catch(e){document.querySelector('#galaxy').textContent=e.message}}
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
+async function refresh(){
+ const me=await api('/api/telegram/auth/me');
+ if(!me.linked){statusEl.textContent='Telegram verificado. Esta cuenta todavía no está vinculada a un comandante. No crees otra cuenta: la vinculación segura de cuentas existentes se habilitará en el siguiente paso.';return}
+ document.getElementById('game').hidden=false;
+ document.getElementById('commander').textContent='Comandante: '+me.player.commanderName;
+ if(!me.player.mainPlanet){statusEl.textContent='La cuenta está vinculada, pero no tiene planeta principal.';return}
+ const id=me.player.mainPlanet.id;
+ const [p,catalog]=await Promise.all([api('/api/planets/'+encodeURIComponent(id)+'/summary'),api('/api/buildings')]);
+ document.getElementById('planet').textContent=p.name;
+ document.getElementById('population').textContent=fmt(p.population)+' habitantes · '+fmt(p.workers)+' trabajadores';
+ document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<div class="item"><span class="muted">'+v+'</span><b>'+fmt(p.resources[k])+'</b></div>').join('');
+ const levels=Object.fromEntries(p.buildings.map(b=>[b.type,b.level]));
+ document.getElementById('buildings').innerHTML=catalog.map(b=>'<div class="building"><b>'+buildingNames[b.type]+'</b><div class="muted">Nivel '+(levels[b.type]||0)+'</div><button data-type="'+b.type+'">'+(levels[b.type]?'Mejorar':'Construir')+'</button></div>').join('');
+ document.querySelectorAll('#buildings button').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/planets/'+encodeURIComponent(id)+'/buildings',{method:'POST',body:JSON.stringify({buildingType:button.dataset.type})});await refresh()}catch(e){statusEl.textContent=e.message;button.disabled=false}}));
+ document.getElementById('jobs').textContent=p.constructionJobs.length?p.constructionJobs.map(j=>(buildingNames[j.buildingType]||j.buildingType)+' · nivel '+j.targetLevel+' · '+(j.status==='completed'?'Completado':'En curso hasta '+new Date(j.completesAt).toLocaleString('es-AR'))).join(' | '):'No hay construcciones en curso.';
+ statusEl.textContent='Identidad verificada. Sesión de Telegram activa.';
+}
+if(tg){tg.ready();tg.expand();refresh().catch(e=>statusEl.textContent=e.message)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
 </script></body></html>`);
 });
+
 const createPlayerSchema = z.object({ commanderName: z.string().trim().min(3).max(24) });
 
 app.post("/api/dev/players", async (req, res) => {
