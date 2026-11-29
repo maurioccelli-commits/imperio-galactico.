@@ -23,6 +23,7 @@ model Player {
   fleetMissions FleetMission[]
   discoveries SystemDiscovery[]
   testGrants TestGrant[]
+  fleetMovements FleetMovement[]
 }
 
 model Sector {
@@ -67,6 +68,8 @@ model Planet {
   researchJobs        ResearchJob[]
   ships Ship[]
   fleetMissions FleetMission[]
+  fleetDepartures FleetMovement[] @relation("MovementOrigin")
+  fleetArrivals FleetMovement[] @relation("MovementTarget")
   orbit Int @default(1)
   habitability Int @default(50)
   iron                BigInt            @default(5000)
@@ -227,4 +230,23 @@ model TestGrant {
   grantedAt DateTime @default(now())
   player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   @@index([playerId])
+}
+
+
+model FleetMovement {
+  id             String   @id @default(cuid())
+  playerId       String
+  originPlanetId String
+  targetPlanetId String
+  missionType    String
+  fleet          Json
+  distance       Float
+  travelSeconds  Int
+  departedAt     DateTime @default(now())
+  arrivesAt      DateTime
+  status         String   @default("outbound")
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  originPlanet   Planet   @relation("MovementOrigin", fields: [originPlanetId], references: [id], onDelete: Cascade)
+  targetPlanet   Planet   @relation("MovementTarget", fields: [targetPlanetId], references: [id], onDelete: Cascade)
+  @@index([playerId, status, arrivesAt])
 }

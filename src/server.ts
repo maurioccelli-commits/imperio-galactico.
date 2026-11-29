@@ -115,8 +115,8 @@ function renderShipyard(){
 
 async function loadFleet(){
  try{
-  const [ships,missions,galaxy]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/sectors")]);
-  shipData=ships;galaxyData=galaxy;renderShipyard();renderFleetMissions(missions);renderExplorationControls();
+  const [ships,missions,movements,galaxy]=await Promise.all([api("/api/galaxy/ships"),api("/api/galaxy/missions"),api("/api/galaxy/movements"),api("/api/galaxy/sectors")]);
+  shipData=ships;galaxyData=galaxy;renderShipyard();renderFleetMissions({...missions,movements:movements.movements});renderExplorationControls();renderMovementControls();
  }catch(e){document.getElementById("shipyard-status").textContent=e.message;document.getElementById("fleet-missions").textContent="No se pudieron cargar las misiones."}
 }
 function renderExplorationControls(){
@@ -135,13 +135,34 @@ function renderExplorationControls(){
   catch(e){document.getElementById("explore-status").textContent=e.message;launch.disabled=false}
  };
 }
+
+function renderMovementControls(){
+ const planets=shipData?.planets||[],systems=(galaxyData?.sectors||[]).flatMap(s=>s.systems||[]);
+ const origin=document.getElementById("move-origin"),target=document.getElementById("move-target"),type=document.getElementById("move-type");
+ origin.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+ target.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+ type.innerHTML=(shipData?.catalog||[]).map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("");
+ document.getElementById("launch-movement").onclick=async()=>{const button=document.getElementById("launch-movement");button.disabled=true;try{const result=await api("/api/galaxy/move",{method:"POST",body:JSON.stringify({originPlanetId:origin.value,targetPlanetId:target.value,shipType:type.value,quantity:Number(document.getElementById("move-count").value)})});document.getElementById("move-status").textContent="Flota en camino. Llegada: "+new Date(result.arrivesAt).toLocaleString("es-AR");await loadFleet()}catch(e){document.getElementById("move-status").textContent=e.message}finally{button.disabled=false}};
+ const ownSystems=new Set((shipData?.discoveries||[]).map(x=>x.systemId));
+ const planetsInMap=systems.flatMap(s=>s.planets.map(p=>({...p,systemName:s.name,sectorName:s.sector?.name,systemId:s.id})));
+ const colonyTargets=planetsInMap.filter(p=>!p.ownerId&&!p.mainOwnerId&&!p.isMainPlanet&&p.habitability>0&&ownSystems.has(p.systemId));
+ const co=document.getElementById("colony-origin"),ct=document.getElementById("colony-target");
+ co.innerHTML=planets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+ ct.innerHTML=colonyTargets.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+esc(p.systemName)+' · Habitabilidad '+p.habitability+'%</option>').join("");
+ document.getElementById("colony-status").textContent=colonyTargets.length?"Mundos aptos descubiertos: "+colonyTargets.length+". Las escoltas regresan al origen; la colonizadora funda la colonia.":"No hay mundos aptos disponibles. Explorá sistemas nuevos primero.";
+ const launch=document.getElementById("launch-colonization");launch.disabled=!colonyTargets.length;
+ launch.onclick=async()=>{launch.disabled=true;try{const result=await api("/api/galaxy/colonize",{method:"POST",body:JSON.stringify({originPlanetId:co.value,targetPlanetId:ct.value,colonizers:Number(document.getElementById("colony-count").value),escorts:{fighter:Number(document.getElementById("colony-fighters").value),corvette:Number(document.getElementById("colony-corvettes").value),frigate:Number(document.getElementById("colony-frigates").value),cruiser:Number(document.getElementById("colony-cruisers").value)}})});document.getElementById("colony-status").textContent="Convoy enviado. Llegada estimada: "+new Date(result.arrivesAt).toLocaleString("es-AR");await loadFleet()}catch(e){document.getElementById("colony-status").textContent=e.message;launch.disabled=false}};
+}
+
 function renderFleetMissions(data){
- const missions=data?.missions||[],discovered=new Set((data?.discoveries||[]).map(x=>x.systemId));
+ const missions=data?.missions||[],movements=data?.movements||[];
  document.getElementById("fleet-missions").innerHTML=missions.length?missions.map(m=>{
   const state=m.status==="outbound"?"En ruta al objetivo":m.status==="returning"?"Regresando a la base":m.status==="completed"?"Expedición completada":"Cancelada";
   const when=m.status==="outbound"?m.arrivesAt:m.status==="returning"?m.returnsAt:null;
   return '<article class="job-card"><b>'+esc(m.targetSystem?.name||"Sistema")+'</b> · '+esc(state)+'<small> · '+m.quantity+' exploradoras · '+Math.round(m.distance)+' unidades de distancia'+(when?' · '+(m.status==="outbound"?"Llegada ":"Regreso ")+new Date(when).toLocaleString("es-AR"):"")+'</small></article>'
  }).join(""):"Todavía no hay expediciones registradas.";
+ const movementHtml=movements.map(m=>{const state=m.status==="outbound"?"En tránsito":m.status==="completed"?(m.missionType==="colonize"?"Colonia fundada":"Traslado completado"):"Convoy rechazado";const ships=Object.entries(m.fleet||{}).map(([type,q])=>type+" × "+q).join(", ");return '<article class="job-card"><b>'+esc(m.missionType==="colonize"?"Colonización":"Traslado de flota")+"</b> · "+esc(state)+'<small> · '+esc(m.originPlanet?.name||"Origen")+" → "+esc(m.targetPlanet?.name||"Destino")+" · "+esc(ships)+" · "+Math.round(m.distance)+" ua</small></article>";}).join("");
+ document.getElementById("fleet-missions").innerHTML+=movementHtml;
 }
 
 function renderResources(p){const r=p.resources,cap=Number(p.storage?.standardCapacity||0);document.getElementById('resource-cap').textContent='Capacidad: '+fmt(cap);document.getElementById('resources').innerHTML=Object.entries(labels).map(([k,v])=>'<article class="resource"><div class="resource-top"><span class="resource-icon">'+v[1]+'</span>'+v[0]+'</div><strong>'+fmt(r[k])+'</strong><small>'+(k==='energy'?'Reserva energética':(k==='credits'?'Tesorería imperial':'Existencias'))+'</small></article>').join('')}
@@ -327,6 +348,104 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
   const messages:Record<string,string>={PLANET_FORBIDDEN:"No tenés acceso al planeta de origen.",ORIGIN_UNMAPPED:"El planeta de origen no está situado en un sistema estelar.",SAME_SYSTEM:"Elegí otro sistema para explorar.",TARGET_MISSING:"Sistema de destino inexistente.",MISSION_LIMIT:"Ya tenés tres expediciones en curso.",ALREADY_DISCOVERED:"Ese sistema ya fue explorado por tu imperio.",SCOUTS_REQUIRED:"No tenés suficientes naves exploradoras estacionadas.",FUEL_REQUIRED:"No hay combustible suficiente para la expedición."};
   return res.status(code==="PLANET_FORBIDDEN"?403:400).json({error:messages[code]??"No se pudo iniciar la expedición."});
  }
+});
+
+
+async function settleFleetMovements(playerId: string) {
+ const due=await prisma.fleetMovement.findMany({where:{playerId,status:"outbound",arrivesAt:{lte:new Date()}}});
+ for(const movement of due){
+  await prisma.$transaction(async tx=>{
+   const current=await tx.fleetMovement.findUnique({where:{id:movement.id}});
+   if(!current||current.status!=="outbound"||current.arrivesAt>new Date())return;
+   const fleet=(current.fleet||{}) as Record<string,number>;
+   const target=await tx.planet.findUnique({where:{id:current.targetPlanetId}});
+   if(!target){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
+   if(current.missionType==="colonize"){
+    if(target.ownerId||target.mainOwnerId||target.habitability<=0){
+     for(const [type,qty] of Object.entries(fleet))if(type!=="colonizer"&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
+     return;
+    }
+    await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
+    for(const [type,qty] of Object.entries(fleet))if(type!=="colonizer"&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+   } else {
+    for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+   }
+   await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+  },{isolationLevel:"Serializable",timeout:15000});
+ }
+}
+
+app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ await settleFleetMovements(req.playerId);
+ const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId},include:{originPlanet:{select:{id:true,name:true}},targetPlanet:{select:{id:true,name:true}},},orderBy:{departedAt:"desc"},take:40});
+ res.json(serialize({movements}));
+});
+
+app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({originPlanetId:z.string().min(1),targetPlanetId:z.string().min(1),shipType:z.string().min(2),quantity:z.number().int().min(1).max(1000)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Movimiento de flota inválido."});
+ const def=shipCatalog[parsed.data.shipType];if(!def)return res.status(400).json({error:"Tipo de nave desconocido."});
+ try{
+  const movement=await prisma.$transaction(async tx=>{
+   const [origin,target,ships]=await Promise.all([
+    tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
+    tx.planet.findFirst({where:{id:parsed.data.targetPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
+    tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:parsed.data.originPlanetId,shipType:parsed.data.shipType}}})
+   ]);
+   if(!origin||!target)throw new Error("PLANET_FORBIDDEN");
+   if(origin.id===target.id)throw new Error("SAME_PLANET");
+   if(!origin.system||!target.system)throw new Error("SYSTEM_MISSING");
+   if(!ships||ships.quantity<parsed.data.quantity)throw new Error("SHIPS_REQUIRED");
+   const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+   const travelSeconds=Math.max(60,Math.ceil(distance/def.speed*3600));
+   const fuel=BigInt(Math.ceil(distance*parsed.data.quantity*1.5));
+   if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
+   await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
+   await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"transfer",fleet:{[parsed.data.shipType]:parsed.data.quantity},distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize(movement));
+ }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen y el destino deben ser planetas propios.",SAME_PLANET:"Elegí un planeta de destino distinto.",SYSTEM_MISSING:"Ambos planetas deben estar ubicados en el mapa.",SHIPS_REQUIRED:"No tenés suficientes naves de ese tipo en el origen.",FUEL_REQUIRED:"No hay combustible suficiente para el viaje."};return res.status(400).json({error:messages[code]??"No se pudo iniciar el movimiento."});}
+});
+
+app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
+ if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
+ const parsed=z.object({originPlanetId:z.string().min(1),targetPlanetId:z.string().min(1),colonizers:z.number().int().min(1).max(20),escorts:z.object({fighter:z.number().int().min(0).max(100).default(0),corvette:z.number().int().min(0).max(100).default(0),frigate:z.number().int().min(0).max(100).default(0),cruiser:z.number().int().min(0).max(100).default(0)}).default({})}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:"Orden de colonización inválida."});
+ try{
+  const movement=await prisma.$transaction(async tx=>{
+   const [origin,target,colonizer,discovery,progress,count]=await Promise.all([
+    tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
+    tx.planet.findUnique({where:{id:parsed.data.targetPlanetId},include:{system:true}}),
+    tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:parsed.data.originPlanetId,shipType:"colonizer"}}}),
+    tx.systemDiscovery.findFirst({where:{playerId:req.playerId!,system:{planets:{some:{id:parsed.data.targetPlanetId}}}}}),
+    tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId:req.playerId!,technologyId:"advanced_colonization"}}}),
+    tx.planet.count({where:{OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]}})
+   ]);
+   if(!origin||!origin.system)throw new Error("PLANET_FORBIDDEN");
+   if(!target||!target.system)throw new Error("TARGET_MISSING");
+   if(target.ownerId||target.mainOwnerId||target.habitability<=0)throw new Error("TARGET_UNAVAILABLE");
+   if(!discovery)throw new Error("NOT_DISCOVERED");
+   if(count>=3+(progress?.level??0))throw new Error("COLONY_LIMIT");
+   if(!colonizer||colonizer.quantity<parsed.data.colonizers)throw new Error("COLONIZERS_REQUIRED");
+   const fleet:Record<string,number>={colonizer:parsed.data.colonizers};
+   for(const [type,qty] of Object.entries(parsed.data.escorts))if(qty>0)fleet[type]=qty;
+   for(const [type,qty] of Object.entries(fleet)){const available=await tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}}});if(!available||available.quantity<qty)throw new Error("ESCORTS_REQUIRED");}
+   const speed=Math.min(...Object.keys(fleet).map(type=>shipCatalog[type].speed));
+   const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+   const total=Object.values(fleet).reduce((a,b)=>a+b,0);
+   const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
+   const fuel=BigInt(Math.ceil(distance*total*2));
+   if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
+   for(const [type,qty] of Object.entries(fleet))await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
+   await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"colonize",fleet,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+  },{isolationLevel:"Serializable",timeout:15000});
+  return res.status(201).json(serialize(movement));
+ }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen debe ser un planeta propio con sistema asignado.",TARGET_MISSING:"No se encontró el mundo objetivo.",TARGET_UNAVAILABLE:"El mundo ya está ocupado o no admite colonias.",NOT_DISCOVERED:"Primero tenés que descubrir el sistema con una expedición.",COLONY_LIMIT:"Alcanzaste el límite de colonias. Investigá Colonización avanzada.",COLONIZERS_REQUIRED:"No tenés suficientes naves colonizadoras.",ESCORTS_REQUIRED:"No tenés suficientes naves para la escolta elegida.",FUEL_REQUIRED:"No hay combustible suficiente para el convoy."};return res.status(400).json({error:messages[code]??"No se pudo iniciar la colonización."});}
 });
 
 app.post("/api/dev/galaxy/generate", async (req, res) => {
