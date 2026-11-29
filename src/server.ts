@@ -281,6 +281,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
  const parsed=z.object({planetId:z.string().min(1),systemId:z.string().min(1),quantity:z.number().int().min(1).max(100)}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:"Expedición inválida."});
  try{
+  const now=new Date();
   const mission=await prisma.$transaction(async tx=>{
    const origin=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}});
    if(!origin)throw new Error("PLANET_FORBIDDEN");
