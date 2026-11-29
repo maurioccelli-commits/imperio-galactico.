@@ -49,14 +49,15 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
 
   const elapsedMs = Math.max(0, now.getTime() - planet.lastEconomyUpdateAt.getTime());
   const elapsedHours = Math.min(elapsedMs / 3_600_000, MAX_OFFLINE_HOURS);
-  const capacity = storageCapacityFor(planet.buildings);
   const researchOwnerId = planet.mainOwnerId ?? planet.ownerId;
-  const miningResearch = researchOwnerId
-    ? await tx.researchProgress.findUnique({
-        where: { playerId_technologyId: { playerId: researchOwnerId, technologyId: "efficient_mining" } }
-      })
-    : null;
-  const miningMultiplier = 1 + Math.min(5, miningResearch?.level ?? 0) * 0.10;
+  const research = researchOwnerId
+    ? await tx.researchProgress.findMany({ where: { playerId: researchOwnerId } })
+    : [];
+  const researchLevels = Object.fromEntries(research.map(item => [item.technologyId, item.level]));
+  const capacity = storageCapacityFor(planet.buildings, researchLevels.imperial_logistics ?? 0);
+  const miningMultiplier = 1 + Math.min(5, researchLevels.efficient_mining ?? 0) * 0.10;
+  const fuelMultiplier = 1 + Math.min(5, researchLevels.interstellar_propulsion ?? 0) * 0.10;
+  const energyMultiplier = 1 + Math.min(5, researchLevels.quantum_physics ?? 0) * 0.10;
   const mineTypes = new Set(["iron_mine", "titanium_mine", "uranium_mine", "crystal_mine"]);
   const gains: Record<string, bigint> = {};
 
@@ -65,7 +66,9 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
     if (!definition) continue;
     const levelMultiplier = 1 + (building.level - 1) * 0.25;
     for (const [resource, hourlyRate] of Object.entries(definition.production)) {
-      const technologyMultiplier = mineTypes.has(building.type) ? miningMultiplier : 1;
+      const technologyMultiplier = mineTypes.has(building.type) ? miningMultiplier
+        : building.type === "fuel_refinery" ? fuelMultiplier
+        : building.type === "power_plant" ? energyMultiplier : 1;
       gains[resource] = (gains[resource] ?? 0n) +
         BigInt(Math.floor((hourlyRate ?? 0) * levelMultiplier * technologyMultiplier * elapsedHours));
     }
