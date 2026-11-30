@@ -535,15 +535,13 @@ async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;
  if(fromSystem.id===toSystem.id)return {distance:0,systems:[fromSystem.id],legDistances:[]};
  const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true,x:true,y:true}},toSystem:{select:{id:true,x:true,y:true}}}});
  const graph=new Map<string,Array<{to:string;cost:number}>>();
- const edgeCosts=new Map<string,number>();
+ const previousLegCost=new Map<string,number>();
  for(const route of routes){
   if(!graph.has(route.fromSystemId))graph.set(route.fromSystemId,[]);
   if(!graph.has(route.toSystemId))graph.set(route.toSystemId,[]);
   const cost=Number(route.distance)*0.45;
   graph.get(route.fromSystemId)!.push({to:route.toSystemId,cost});
   graph.get(route.toSystemId)!.push({to:route.fromSystemId,cost});
-  edgeCosts.set(route.fromSystemId+"|"+route.toSystemId,cost);
-  edgeCosts.set(route.toSystemId+"|"+route.fromSystemId,cost);
  }
  const distances=new Map<string,number>([[fromSystem.id,0]]),previous=new Map<string,string>(),pending=new Set<string>([fromSystem.id]);
  while(pending.size){
@@ -553,7 +551,7 @@ async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;
   pending.delete(current);
   for(const edge of graph.get(current)??[]){
    const candidate=(distances.get(current)??Infinity)+edge.cost;
-   if(candidate<(distances.get(edge.to)??Infinity)){distances.set(edge.to,candidate);previous.set(edge.to,current);pending.add(edge.to);}
+   if(candidate<(distances.get(edge.to)??Infinity)){distances.set(edge.to,candidate);previous.set(edge.to,current);previousLegCost.set(edge.to,edge.cost);pending.add(edge.to);}
   }
  }
  const routed=distances.get(toSystem.id);
@@ -561,7 +559,7 @@ async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;
  const path=[toSystem.id];let cursor=toSystem.id;
  while(cursor!==fromSystem.id){const parent=previous.get(cursor);if(!parent)break;path.unshift(parent);cursor=parent;}
  const legDistances:number[]=[];
- for(let i=1;i<path.length;i++)legDistances.push(edgeCosts.get(path[i-1]+"|"+path[i])??0);
+ for(let i=1;i<path.length;i++)legDistances.push(previousLegCost.get(path[i])??0);
  return {distance:routed,systems:path,legDistances};
 }
 
