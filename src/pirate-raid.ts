@@ -13,8 +13,8 @@ export interface PirateRaidResult {
 }
 
 /**
- * A victorious raid takes up to 10% of each resource, constrained by
- * surviving raider cargo capacity. Resource order is stable and deterministic.
+ * A victorious raid requests up to 10% of each resource. If the total exceeds
+ * surviving cargo capacity, the available hold is shared proportionally.
  */
 export function resolvePirateRaid(
   attackerFleet: FleetComposition,
@@ -25,20 +25,32 @@ export function resolvePirateRaid(
 ): PirateRaidResult {
   const battle = resolveFleetBattle(attackerFleet, defenderFleet, shipStats);
   const loot = Object.fromEntries(pirateLootResources.map(key => [key, 0n])) as Record<PirateResource, bigint>;
-  let cargoUsed = 0n;
-  let remaining = BigInt(Math.max(0, Math.floor(Number.isFinite(cargoCapacity) ? cargoCapacity : 0)));
+  const capacity = BigInt(Math.max(0, Math.floor(Number.isFinite(cargoCapacity) ? cargoCapacity : 0)));
 
-  if (battle.attackerWon) {
-    for (const resource of pirateLootResources) {
-      if (remaining <= 0n) break;
-      const stock = resources[resource] > 0n ? resources[resource] : 0n;
-      const requested = stock / 10n;
-      const taken = requested < remaining ? requested : remaining;
-      loot[resource] = taken;
-      cargoUsed += taken;
-      remaining -= taken;
+  if (!battle.attackerWon || capacity === 0n) return { battle, loot, cargoUsed: 0n };
+
+  const requested = Object.fromEntries(pirateLootResources.map(key => [
+    key, resources[key] > 0n ? resources[key] / 10n : 0n
+  ])) as Record<PirateResource, bigint>;
+  const totalRequested = pirateLootResources.reduce((sum, key) => sum + requested[key], 0n);
+  if (totalRequested <= capacity) {
+    for (const key of pirateLootResources) loot[key] = requested[key];
+  } else if (totalRequested > 0n) {
+    let allocated = 0n;
+    for (const key of pirateLootResources) {
+      loot[key] = requested[key] * capacity / totalRequested;
+      allocated += loot[key];
+    }
+    let remainder = capacity - allocated;
+    for (const key of pirateLootResources) {
+      if (remainder === 0n) break;
+      if (loot[key] < requested[key]) {
+        loot[key] += 1n;
+        remainder -= 1n;
+      }
     }
   }
 
+  const cargoUsed = pirateLootResources.reduce((sum, key) => sum + loot[key], 0n);
   return { battle, loot, cargoUsed };
 }
