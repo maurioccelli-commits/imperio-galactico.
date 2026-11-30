@@ -804,6 +804,8 @@ async function ensurePirateFleetContact(playerId:string) {
  const now=new Date();
  const active=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
  if(active)return;
+ const returning=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
+ if(returning)return;
  await prisma.fleetMovement.updateMany({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound"},data:{status:"completed"}});
  const origin=await prisma.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
  if(!origin?.system)return;
