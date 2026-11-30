@@ -1010,10 +1010,23 @@ app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  await settleFleetMovements(req.playerId);
  const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}},targetPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}}},orderBy:{arrivesAt:"asc"},take:40});
- const routeIds=[...new Set(movements.flatMap(m=>Array.isArray(m.routeSystems)?m.routeSystems.map(String):[]))];
+ const enrichedRoutes=await Promise.all(movements.map(async m=>{
+  let routeSystems=Array.isArray(m.routeSystems)?m.routeSystems.map(String):[];
+  let routeLegDistances=Array.isArray(m.routeLegDistances)?m.routeLegDistances.map(Number):[];
+  let distance=Number(m.distance||0);
+  const from=m.originPlanet?.system,to=m.targetPlanet?.system;
+  if((routeSystems.length<2||!routeLegDistances.length||distance<=0)&&from&&to){
+   const calculated=await calculateHyperlaneDistance(req.playerId!,from,to);
+   routeSystems=calculated.systems;
+   routeLegDistances=calculated.legDistances;
+   distance=calculated.distance;
+  }
+  return {...m,routeSystems,routeLegDistances,distance};
+ }));
+ const routeIds=[...new Set(enrichedRoutes.flatMap(m=>m.routeSystems))];
  const routeRecords=routeIds.length?await prisma.starSystem.findMany({where:{id:{in:routeIds}},select:{id:true,name:true}}):[];
  const routeNames=new Map(routeRecords.map(s=>[s.id,s.name]));
- const enriched=movements.map(m=>({...m,routeSystemNames:Array.isArray(m.routeSystems)?m.routeSystems.map(id=>routeNames.get(String(id))??"Sistema desconocido"):[]}));
+ const enriched=enrichedRoutes.map(m=>({...m,routeSystemNames:m.routeSystems.map(id=>routeNames.get(String(id))??"Sistema desconocido")}));
  res.json(serialize({movements:enriched}));
 });
 
