@@ -139,7 +139,7 @@ export function validateAdminChallenge(
   now: Date = new Date()
 ): "CONFIRMATION_INVALID" | "CONFIRMATION_PHRASE" | "SECOND_FACTOR_INVALID" | null {
   if (!challenge || challenge.adminTelegramId !== adminTelegramId || challenge.usedAt ||
-      new Date(challenge.expiresAt).getTime() <= now.getTime()) {
+      (challenge.secondFactorAttempts ?? 0) >= 5 || new Date(challenge.expiresAt).getTime() <= now.getTime()) {
     return "CONFIRMATION_INVALID";
   }
   if (sha256(canonicalJson(challenge.payload)) !== challenge.actionHash) {
@@ -161,6 +161,13 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     const now = new Date();
     const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
     const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, secondFactorCode, now);
+    if (challengeFailure === "SECOND_FACTOR_INVALID" && challenge && challenge.adminTelegramId === adminTelegramId && !challenge.usedAt) {
+      const attempts = (challenge.secondFactorAttempts ?? 0) + 1;
+      await tx.adminActionChallenge.updateMany({
+        where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: now } },
+        data: { secondFactorAttempts: { increment: 1 }, ...(attempts >= 5 ? { expiresAt: now } : {}) }
+      });
+    }
     if (challengeFailure) throw new Error(challengeFailure);
     if (!challenge) throw new Error("CONFIRMATION_INVALID");
     const payload = challenge.payload as any;
@@ -371,7 +378,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
       const telegramResponse = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: adminTelegramId, text: "Código de autorización de Imperio Galáctico: " + secondFactorCode + "\\nOperación: " + operation + " · " + model.name + "\\nVence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje." }),
+        body: JSON.stringify({ chat_id: adminTelegramId, text: "Código de autorización de Imperio Galáctico: " + secondFactorCode + "\nOperación: " + operation + " · " + model.name + "\nVence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje." }),
         signal: AbortSignal.timeout(8000)
       });
       const telegramResult = await telegramResponse.json() as { ok?: boolean };
