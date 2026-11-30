@@ -7,6 +7,7 @@ import {
 } from "../dist/economy.js";
 import { researchCost, researchDuration } from "../dist/research.js";
 import { planetBonus, planetCatalog, shipCatalog } from "../dist/galaxy.js";
+import { selectSafeFleetReturnPlanet } from "../dist/fleet-movements.js";
 
 test("building costs scale by level and preserve integer resource amounts", () => {
   assert.deepEqual(costForLevel("iron_mine", 1), {
@@ -425,4 +426,18 @@ test("colony arrival rejects occupied, dual-owned, and uninhabitable targets", (
   assert.equal(canFoundColony({ ownerId: "player-a", mainOwnerId: null, habitability: 50 }, 1, 3), false);
   assert.equal(canFoundColony({ ownerId: null, mainOwnerId: "player-a", habitability: 50 }, 1, 3), false);
   assert.equal(canFoundColony({ ownerId: null, mainOwnerId: null, habitability: 0 }, 1, 3), false);
+});
+
+
+test("fleet fallback prefers its owned origin and otherwise uses an owned capital", () => {
+  const origin = { id: "origin", ownerId: "other", mainOwnerId: null };
+  const capital = { id: "capital", ownerId: null, mainOwnerId: "player-a" };
+  assert.equal(selectSafeFleetReturnPlanet({ id: "owned-origin", ownerId: "player-a", mainOwnerId: null }, capital, "player-a").id, "owned-origin");
+  assert.equal(selectSafeFleetReturnPlanet(origin, capital, "player-a").id, "capital");
+});
+
+test("fleet fallback never selects an enemy planet and reports no safe home", () => {
+  const enemy = { id: "enemy", ownerId: "player-b", mainOwnerId: null };
+  assert.equal(selectSafeFleetReturnPlanet(enemy, null, "player-a"), null);
+  assert.equal(selectSafeFleetReturnPlanet(null, enemy, "player-a"), null);
 });
