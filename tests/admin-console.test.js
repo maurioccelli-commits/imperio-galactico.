@@ -36,3 +36,68 @@ test("credential-like fields are redacted and cannot be edited through the conso
     /no existe o no es un campo simple/
   );
 });
+
+import { createHash } from "node:crypto";
+import { validateAdminChallenge } from "../dist/admin-console.js";
+
+function makeChallenge(overrides = {}) {
+  const payload = {
+    operation: "update",
+    model: "Planet",
+    recordId: "planet-test",
+    data: { iron: "25" },
+    reason: "Prueba aislada de seguridad"
+  };
+  const canonical = canonicalJson(payload);
+  return {
+    adminTelegramId: "1001",
+    usedAt: null,
+    expiresAt: new Date("2026-11-30T20:05:00.000Z"),
+    payload,
+    actionHash: createHash("sha256").update(canonical).digest("hex"),
+    ...overrides
+  };
+}
+
+test("admin challenge accepts only the matching administrator and confirmation phrase", () => {
+  const challenge = makeChallenge();
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), null);
+});
+
+test("admin challenge rejects use by a different administrator", () => {
+  assert.equal(
+    validateAdminChallenge(makeChallenge(), "2002", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")),
+    "CONFIRMATION_INVALID"
+  );
+});
+
+test("admin challenge rejects expired and already consumed confirmations", () => {
+  const now = new Date("2026-11-30T20:06:00.000Z");
+  assert.equal(validateAdminChallenge(makeChallenge(), "1001", "CONFIRMAR", now), "CONFIRMATION_INVALID");
+  assert.equal(
+    validateAdminChallenge(makeChallenge({ usedAt: new Date("2026-11-30T20:01:00.000Z") }), "1001", "CONFIRMAR", now),
+    "CONFIRMATION_INVALID"
+  );
+});
+
+test("admin challenge rejects tampered payloads and incorrect confirmation phrases", () => {
+  const tampered = makeChallenge({ payload: { operation: "delete", model: "Planet", recordId: "planet-test" } });
+  assert.equal(
+    validateAdminChallenge(tampered, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")),
+    "CONFIRMATION_INVALID"
+  );
+  assert.equal(
+    validateAdminChallenge(makeChallenge(), "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")),
+    "CONFIRMATION_PHRASE"
+  );
+});
+
+test("admin delete challenge requires the explicit ELIMINAR phrase", () => {
+  const payload = { operation: "delete", model: "Planet", recordId: "planet-test", data: null, reason: "Prueba aislada de borrado" };
+  const challenge = makeChallenge({
+    payload,
+    actionHash: createHash("sha256").update(canonicalJson(payload)).digest("hex")
+  });
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), "CONFIRMATION_PHRASE");
+  assert.equal(validateAdminChallenge(challenge, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")), null);
+});
