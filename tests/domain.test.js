@@ -215,6 +215,7 @@ test("only player fleet transfers and returns are added to destination inventori
   assert.equal(shouldTransferFleetOnArrival("transfer"), true);
   assert.equal(shouldTransferFleetOnArrival("return"), true);
   assert.equal(shouldTransferFleetOnArrival("pirate_raid"), false);
+  assert.equal(shouldTransferFleetOnArrival("pirate_return"), false);
   assert.equal(shouldTransferFleetOnArrival("intercept"), false);
   assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
