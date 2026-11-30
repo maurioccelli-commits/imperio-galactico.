@@ -12,7 +12,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "./fleet-movements.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -709,8 +709,13 @@ async function settleFleetMovements(playerId: string) {
     if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
     for(const [type,qty] of Object.entries(arrival.escortsToReturn))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
-   } else {
+   } else if(current.missionType==="pirate_raid"){
+    // Hostile NPC contacts never transfer ships onto player planets or alter player resources.
+   } else if(shouldTransferFleetOnArrival(current.missionType)){
     for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+   } else {
+    await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
+    return;
    }
    await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
   },{isolationLevel:"Serializable",timeout:15000});
