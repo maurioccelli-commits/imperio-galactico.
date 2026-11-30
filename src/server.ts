@@ -635,7 +635,7 @@ async function settleFleetMissions(playerId: string) {
      tx.planet.findFirst({where:{mainOwnerId:playerId}})
     ]);
     const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
-    if(!safeHome)return; // No acreditar exploradoras en un planeta enemigo ni cerrar la misión.
+    if(!safeHome){await tx.fleetMission.update({where:{id:current.id},data:{returnsAt:fleetMovementRetryAt(new Date())}});return;} // No acreditar exploradoras en un planeta enemigo ni cerrar la misión.
     await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:current.shipType}},create:{playerId,planetId:safeHome.id,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
     await tx.fleetMission.update({where:{id:current.id},data:{status:"completed"}});
    },{isolationLevel:"Serializable",timeout:15000}));
