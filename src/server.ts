@@ -474,6 +474,8 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
 const createPlayerSchema = z.object({ commanderName: z.string().trim().min(3).max(24) });
 
 app.post("/api/dev/players", async (req, res) => {
+  // La creación de jugadores de desarrollo nunca debe estar disponible en producción.
+  if (process.env.NODE_ENV === "production") return res.sendStatus(404);
   const parsed = createPlayerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Nombre inválido: debe tener entre 3 y 24 caracteres." });
   try {
