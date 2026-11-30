@@ -161,9 +161,8 @@ document.getElementById("preview-hyperlane")?.addEventListener("click",async()=>
  button.disabled=true;output.textContent="Calculando la mejor ruta disponible…";
  try{
   const result=await api("/api/galaxy/routes/preview",{method:"POST",body:JSON.stringify({fromSystemId,toSystemId})});
-  const path=result.systems.map(system=>system.name+" · "+system.sectorName).join(" → ");
-  const legs=result.legDistances.map((distance,index)=>"Tramo "+(index+1)+": "+distance.toFixed(2)).join(" · ");
-  output.innerHTML="<b>Trayecto recomendado</b><br>"+path+"<br><b>Distancia hiperespacial:</b> "+result.distance.toFixed(2)+" · "+result.segments+" tramo(s)"+(legs?"<br>"+legs:"")+"<br><small>"+(result.usesHyperlane?"Se aprovecha al menos una ruta hiperespacial existente.":"Trayecto directo, sin atajos hiperespaciales.")+" No se gastaron recursos ni se modificaron datos.</small>";
+  const routes=result.alternatives||[result];
+  output.textContent=routes.map((route,index)=>{const path=route.systems.map(system=>system.name+" · "+system.sectorName).join(" → ");const legs=route.legDistances.map((distance,leg)=>"Tramo "+(leg+1)+": "+distance.toFixed(2)).join(" · ");return (index===0?"Ruta recomendada":"Alternativa "+(index+1))+"\\n"+path+"\\nDistancia: "+route.distance.toFixed(2)+" · "+route.segments+" tramo(s)"+(legs?"\\n"+legs:"")+"\\n"+(route.usesHyperlane?"Aprovecha rutas hiperespaciales.":"Trayecto directo.");}).join("\\n\\n")+"\\n\\nNo se gastaron recursos ni se modificaron datos.";
  }catch(e){output.textContent=e.message}
  finally{button.disabled=false}
 });
@@ -545,7 +544,7 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
 });
 
 
-async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number},db:any=prisma):Promise<{distance:number;systems:string[];legDistances:number[]}>{
+async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number},db:any=prisma,blockedEdges:Set<string>=new Set()):Promise<{distance:number;systems:string[];legDistances:number[]}>{
  const direct=Math.max(1,Math.hypot(fromSystem.x-toSystem.x,fromSystem.y-toSystem.y));
  if(fromSystem.id===toSystem.id)return {distance:0,systems:[fromSystem.id],legDistances:[]};
  const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true,x:true,y:true}},toSystem:{select:{id:true,x:true,y:true}}}});
@@ -565,6 +564,7 @@ async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;
   if(!current)break;
   pending.delete(current);
   for(const edge of graph.get(current)??[]){
+   if(blockedEdges.has([current,edge.to].sort().join("::")))continue;
    const candidate=(distances.get(current)??Infinity)+edge.cost;
    if(candidate<(distances.get(edge.to)??Infinity)){distances.set(edge.to,candidate);previous.set(edge.to,current);previousLegCost.set(edge.to,edge.cost);pending.add(edge.to);}
   }
@@ -578,6 +578,17 @@ async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;
  return {distance:routed,systems:path,legDistances};
 }
 
+
+async function calculateHyperlaneAlternatives(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number}):Promise<Array<{distance:number;systems:string[];legDistances:number[]}>>{
+ const primary=await calculateHyperlaneDistance(playerId,fromSystem,toSystem);
+ const candidates=[primary];
+ for(let i=1;i<primary.systems.length;i++){
+  const blocked=new Set([[primary.systems[i-1],primary.systems[i]].sort().join("::")]);
+  const alternative=await calculateHyperlaneDistance(playerId,fromSystem,toSystem,prisma,blocked);
+  if(!candidates.some(route=>route.systems.join("|")===alternative.systems.join("|")))candidates.push(alternative);
+ }
+ return candidates.sort((a,b)=>a.distance-b.distance).slice(0,3);
+}
 
 async function settleFleetMissions(playerId: string) {
  const now=new Date();
@@ -910,11 +921,12 @@ app.post("/api/galaxy/routes/preview",async(req:AuthenticatedRequest,res)=>{
   if(!originPlanet)return res.status(403).json({error:"El sistema de origen debe contener un planeta propio."});
   if(!discovered&&!planetDiscovery)return res.status(403).json({error:"Primero tenés que descubrir el sistema de destino."});
   if(!from||!to)return res.status(404).json({error:"No se encontró uno de los sistemas."});
-  const route=await calculateHyperlaneDistance(req.playerId,from,to);
-  const systems=route.systems.length?await prisma.starSystem.findMany({where:{id:{in:route.systems}},select:{id:true,name:true,sector:{select:{name:true}}}}):[];
+  const alternatives=await calculateHyperlaneAlternatives(req.playerId,from,to);
+  const allIds=[...new Set(alternatives.flatMap(route=>route.systems))];
+  const systems=allIds.length?await prisma.starSystem.findMany({where:{id:{in:allIds}},select:{id:true,name:true,sector:{select:{name:true}}}}):[];
   const byId=new Map(systems.map(system=>[system.id,system]));
-  const orderedSystems=route.systems.map(id=>{const system=byId.get(id);return {id,name:system?.name??"Sistema desconocido",sectorName:system?.sector.name??""};});
-  return res.json(serialize({from:{id:from.id,name:from.name,sectorName:from.sector.name},to:{id:to.id,name:to.name,sectorName:to.sector.name},distance:Number(route.distance.toFixed(2)),systems:orderedSystems,legDistances:route.legDistances.map(value=>Number(value.toFixed(2))),segments:route.legDistances.length,usesHyperlane:route.systems.length>2||route.legDistances.some(value=>value<Math.max(1,Math.hypot(from.x-to.x,from.y-to.y)))}));
+  const routes=alternatives.map(route=>({distance:Number(route.distance.toFixed(2)),systems:route.systems.map(id=>{const system=byId.get(id);return {id,name:system?.name??"Sistema desconocido",sectorName:system?.sector.name??""};}),legDistances:route.legDistances.map(value=>Number(value.toFixed(2))),segments:route.legDistances.length,usesHyperlane:route.systems.length>2||route.legDistances.some(value=>value<Math.max(1,Math.hypot(from.x-to.x,from.y-to.y)))}));
+  return res.json(serialize({from:{id:from.id,name:from.name,sectorName:from.sector.name},to:{id:to.id,name:to.name,sectorName:to.sector.name},...routes[0],alternatives:routes}));
  }catch(error){
   console.error("No se pudo calcular la vista previa de ruta:",error);
   return res.status(503).json({error:"No se pudo calcular el trayecto. Intentá nuevamente."});
