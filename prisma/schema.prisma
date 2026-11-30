@@ -306,3 +306,30 @@ model HyperlaneRoute {
   @@index([playerId, fromSystemId])
   @@index([playerId, toSystemId])
 }
+
+
+model AdminActionChallenge {
+  id              String   @id @default(cuid())
+  adminTelegramId String
+  tokenHash       String   @unique
+  actionHash      String
+  payload         Json
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime @default(now())
+  @@index([adminTelegramId, expiresAt])
+}
+
+model AdminAuditLog {
+  id              String   @id @default(cuid())
+  adminTelegramId String
+  operation       String
+  modelName       String
+  recordId        String?
+  reason          String
+  beforeData      Json?
+  afterData       Json?
+  createdAt       DateTime @default(now())
+  @@index([adminTelegramId, createdAt])
+  @@index([modelName, recordId, createdAt])
+}
