@@ -779,9 +779,13 @@ async function settleFleetMovements(playerId: string) {
        routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
        travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
       }});
-     }else if(home){
-      // Respaldo para mundos sin sistema asignado: no perder las escoltas.
-      for(const [type,qty] of Object.entries(escorts))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},create:{playerId,planetId:home.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+     }else{
+      // En el respaldo sin ruta, nunca depositar escoltas en un planeta
+      // que haya cambiado de dueño durante la colonización.
+      const capital=await tx.planet.findFirst({where:{mainOwnerId:playerId}});
+      const safeHome=selectSafeFleetReturnPlanet(home,capital,playerId);
+      if(!safeHome)return; // Mantener el movimiento pendiente y conservar las naves.
+      for(const [type,qty] of Object.entries(escorts))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:type}},create:{playerId,planetId:safeHome.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
      }
     }
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
