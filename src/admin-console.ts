@@ -320,6 +320,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
       const adminTelegramId = String(req.telegramUser!.id);
       const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase);
       if (challengeFailure) throw new Error(challengeFailure);
+      if (!challenge) throw new Error("CONFIRMATION_INVALID");
       const payload = challenge.payload as any;
       const consumed = await tx.adminActionChallenge.updateMany({
         where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: new Date() } },
