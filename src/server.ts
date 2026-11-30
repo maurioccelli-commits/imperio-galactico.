@@ -630,7 +630,13 @@ async function settleFleetMissions(playerId: string) {
    await retrySerializableTransaction(() => prisma.$transaction(async tx=>{
     const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
     if(!current || current.status!=="returning" || !current.returnsAt || current.returnsAt>now)return;
-    await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:current.shipType}},create:{playerId,planetId:current.originPlanetId,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
+    const [origin,capital]=await Promise.all([
+     tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]} }),
+     tx.planet.findFirst({where:{mainOwnerId:playerId}})
+    ]);
+    const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+    if(!safeHome)return; // No acreditar exploradoras en un planeta enemigo ni cerrar la misión.
+    await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:current.shipType}},create:{playerId,planetId:safeHome.id,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
     await tx.fleetMission.update({where:{id:current.id},data:{status:"completed"}});
    },{isolationLevel:"Serializable",timeout:15000}));
   }
