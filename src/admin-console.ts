@@ -131,6 +131,23 @@ function sha256(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+export function validateAdminChallenge(
+  challenge: any,
+  adminTelegramId: string,
+  phrase: string,
+  now: Date = new Date()
+): "CONFIRMATION_INVALID" | "CONFIRMATION_PHRASE" | null {
+  if (!challenge || challenge.adminTelegramId !== adminTelegramId || challenge.usedAt ||
+      new Date(challenge.expiresAt).getTime() <= now.getTime()) {
+    return "CONFIRMATION_INVALID";
+  }
+  if (sha256(canonicalJson(challenge.payload)) !== challenge.actionHash) {
+    return "CONFIRMATION_INVALID";
+  }
+  const requiredPhrase = challenge.payload?.operation === "delete" ? "ELIMINAR" : "CONFIRMAR";
+  return phrase === requiredPhrase ? null : "CONFIRMATION_PHRASE";
+}
+
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const configured = (process.env.ADMIN_TELEGRAM_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   if (configured.length === 0) return res.status(503).json({ error: "La lista de administradores no está configurada en el servidor." });
@@ -301,13 +318,9 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     const result = await prisma.$transaction(async tx => {
       const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
       const adminTelegramId = String(req.telegramUser!.id);
-      if (!challenge || challenge.adminTelegramId !== adminTelegramId || challenge.usedAt || challenge.expiresAt <= new Date()) {
-        throw new Error("CONFIRMATION_INVALID");
-      }
+      const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase);
+      if (challengeFailure) throw new Error(challengeFailure);
       const payload = challenge.payload as any;
-      if (sha256(canonicalJson(payload)) !== challenge.actionHash) throw new Error("CONFIRMATION_INVALID");
-      const requiredPhrase = payload.operation === "delete" ? "ELIMINAR" : "CONFIRMAR";
-      if (phrase !== requiredPhrase) throw new Error("CONFIRMATION_PHRASE");
       const consumed = await tx.adminActionChallenge.updateMany({
         where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: new Date() } },
         data: { usedAt: new Date() }
