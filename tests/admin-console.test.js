@@ -128,4 +128,5 @@ test("admin challenge requires the matching unexpired Telegram one-time code", (
   assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "000000000000", now), "SECOND_FACTOR_INVALID");
   assert.equal(validateAdminChallenge(makeChallenge({ secondFactorExpiresAt: new Date("2026-11-30T19:59:00.000Z") }), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), "SECOND_FACTOR_INVALID");
   assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), null);
+  assert.equal(validateAdminChallenge(makeChallenge({ secondFactorAttempts: 5 }), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), "CONFIRMATION_INVALID");
 });
