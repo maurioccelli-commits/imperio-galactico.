@@ -314,8 +314,13 @@ test("pirate difficulty scales with military ships, buildings, worlds and resear
   const developedFleet = buildPirateFleet(developed, shipCatalog);
   assert.ok(developed > early);
   assert.ok(developedFleet.targetPower > earlyFleet.targetPower);
-  assert.ok(Object.values(developedFleet.fleet).reduce((sum, count) => sum + count, 0)
-    > Object.values(earlyFleet.fleet).reduce((sum, count) => sum + count, 0));
+  const earlyAttack = Object.entries(earlyFleet.fleet).reduce(
+    (sum, [type, quantity]) => sum + shipCatalog[type].attack * quantity, 0
+  );
+  const developedAttack = Object.entries(developedFleet.fleet).reduce(
+    (sum, [type, quantity]) => sum + shipCatalog[type].attack * quantity, 0
+  );
+  assert.ok(developedAttack > earlyAttack);
   assert.equal(developedFleet.fleet.transport, undefined);
 });
 
