@@ -837,6 +837,7 @@ app.get("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
  ]);
  const ownMap=new Map(owned.filter(x=>x.system).map(x=>[x.system!.id,{id:x.system!.id,name:x.system!.name,sectorName:x.system!.sector.name}]));
  const discoveredMap=new Map<string,{id:string;name:string;sectorName:string}>();
+ const discoveredPlanets=planetDiscoveries.filter(item=>item.planet.system).map(item=>({id:item.planet.id,name:item.planet.name,systemId:item.planet.system!.id,systemName:item.planet.system!.name,sectorName:item.planet.system!.sector.name,planetType:item.planet.planetType,habitability:item.planet.habitability,size:item.planet.size,orbit:item.planet.orbit,discoveredAt:item.discoveredAt})).sort((a,b)=>a.sectorName.localeCompare(b.sectorName)||a.systemName.localeCompare(b.systemName)||a.name.localeCompare(b.name));
  for(const item of discovered)discoveredMap.set(item.system.id,{id:item.system.id,name:item.system.name,sectorName:item.system.sector.name});
  for(const item of planetDiscoveries)if(item.planet.system)discoveredMap.set(item.planet.system.id,{id:item.planet.system.id,name:item.planet.system.name,sectorName:item.planet.system.sector.name});
  const graph=new Map<string,Array<{to:string;cost:number}>>();
@@ -876,7 +877,7 @@ app.get("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
    networkPaths.push({fromSystemId:originId,toSystemId:targetId,fromName:origin.name,toName:target.name,systems:path.map(id=>systemNames.get(id)??"Sistema desconocido"),distance:Number(distance.toFixed(2)),segments:path.length-1});
   }
  }
- return res.json(serialize({ownedSystems:[...ownMap.values()],discoveredSystems:[...discoveredMap.values()],routes,networkPaths}));
+ return res.json(serialize({ownedSystems:[...ownMap.values()],discoveredSystems:[...discoveredMap.values()],discoveredPlanets,routes,networkPaths}));
 });
 app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
