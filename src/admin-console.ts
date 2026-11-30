@@ -127,6 +127,23 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   return output;
 }
 
+export async function validateAdminOwnershipConsistency(client: any, modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
+  const merged = { ...existing, ...data };
+  const rules: Record<string, { player: string; planet: string; label: string }> = {
+    Ship: { player: "playerId", planet: "planetId", label: "nave" },
+    FleetMission: { player: "playerId", planet: "originPlanetId", label: "expedición" },
+    FleetMovement: { player: "playerId", planet: "originPlanetId", label: "movimiento de flota" },
+    ResearchJob: { player: "playerId", planet: "planetId", label: "investigación" }
+  };
+  const rule = rules[modelName];
+  if (!rule) return;
+  const playerId = merged[rule.player];
+  const planetId = merged[rule.planet];
+  if (typeof playerId !== "string" || typeof planetId !== "string") throw new Error("La " + rule.label + " debe tener un jugador y un planeta de origen válidos.");
+  const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true } });
+  if (!planet) throw new Error("El planeta de origen de la " + rule.label + " no existe.");
+  if (planet.ownerId !== playerId) throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+}
 export function canonicalJson(value: any): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value && typeof value === "object") {
@@ -194,6 +211,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     let recordId: string | null = payload.recordId ?? null;
     if (payload.operation === "create") {
       const data = parseAdminData(model, payload.data, "create");
+      await validateAdminOwnershipConsistency(tx, model.name, data);
       after = await delegate.create({ data });
       recordId = String(after[idField.name]);
     } else {
@@ -201,6 +219,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       if (!before) throw new Error("RECORD_NOT_FOUND");
       if (payload.operation === "update") {
         const data = parseAdminData(model, payload.data, "update");
+        await validateAdminOwnershipConsistency(tx, model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
       } else if (payload.operation === "delete") {
         await delegate.delete({ where: { [idField.name]: payload.recordId } });
