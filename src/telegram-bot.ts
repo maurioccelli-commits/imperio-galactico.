@@ -28,8 +28,8 @@ telegramBotRouter.post("/webhook", async (req: Request, res: Response) => {
   const update = req.body as TelegramUpdate;
   const text = update?.message?.text?.trim() ?? "";
   const chatId = update?.message?.chat?.id;
-  const isMyIdRequest = /^\/myid(?:@[^\\s]+)?(?:\\s|$)/i.test(text);
-  const isWelcomeRequest = /^\/(start|help)(?:\\s|$)/i.test(text);
+  const isMyIdRequest = /^\/myid(?:@[^\s]+)?(?:\s|$)/i.test(text);
+  const isWelcomeRequest = /^\/(start|help)(?:\s|$)/i.test(text);
   if (!chatId || (!isWelcomeRequest && !isMyIdRequest)) return res.sendStatus(200);
   if (isMyIdRequest && update.message?.chat?.type !== "private") return res.sendStatus(200);
 
