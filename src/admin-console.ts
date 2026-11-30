@@ -129,6 +129,12 @@ export function parseAdminData(model: any, raw: any, operation: string) {
 
 export async function validateAdminOwnershipConsistency(client: any, modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
+  if (modelName === "Planet") {
+    if (merged.ownerId != null && merged.mainOwnerId != null) {
+      throw new Error("Un planeta no puede tener simultáneamente propietario de colonia y propietario de capital.");
+    }
+    return;
+  }
   const rules: Record<string, { player: string; planet: string; label: string }> = {
     Ship: { player: "playerId", planet: "planetId", label: "nave" },
     FleetMission: { player: "playerId", planet: "originPlanetId", label: "expedición" },
@@ -145,6 +151,13 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
   // The capital is owned through mainOwnerId; colonies use ownerId.
   if (planet.ownerId !== playerId && planet.mainOwnerId !== playerId) {
     throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+  }
+  if (modelName === "FleetMission" && merged.targetPlanetId != null) {
+    const target = await client.planet.findUnique({ where: { id: merged.targetPlanetId }, select: { systemId: true } });
+    if (!target) throw new Error("El planeta de destino de la expedición no existe.");
+    if (target.systemId !== merged.targetSystemId) {
+      throw new Error("El planeta de destino debe pertenecer al sistema seleccionado para la expedición.");
+    }
   }
 }
 export function canonicalJson(value: any): string {
