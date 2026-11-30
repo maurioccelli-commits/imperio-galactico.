@@ -101,3 +101,21 @@ test("admin delete challenge requires the explicit ELIMINAR phrase", () => {
   assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), "CONFIRMATION_PHRASE");
   assert.equal(validateAdminChallenge(challenge, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")), null);
 });
+
+
+test("admin snapshots recursively redact private keys, seed phrases, session data and Telegram init data", () => {
+  const safe = adminSafe({
+    commanderName: "Comandante",
+    credentials: {
+      privateKey: "private-value",
+      mnemonic: "seed words",
+      sessionToken: "session-value"
+    },
+    nested: [{ visible: "ok", authorization: "Bearer secret", telegramInitData: "init-data" }]
+  });
+  assert.deepEqual(safe, {
+    commanderName: "Comandante",
+    credentials: {},
+    nested: [{ visible: "ok" }]
+  });
+});
