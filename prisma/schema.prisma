@@ -317,6 +317,7 @@ model AdminActionChallenge {
   expiresAt       DateTime
   secondFactorCodeHash String?
   secondFactorExpiresAt DateTime?
+  secondFactorAttempts Int      @default(0)
   usedAt          DateTime?
   createdAt       DateTime @default(now())
   @@index([adminTelegramId, expiresAt])
