@@ -1009,7 +1009,7 @@ app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
 app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  await settleFleetMovements(req.playerId);
- const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}},targetPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}}},orderBy:{arrivesAt:"asc"},take:40});
+ const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true,x:true,y:true}}}},targetPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true,x:true,y:true}}}}},orderBy:{arrivesAt:"asc"},take:40});
  const enrichedRoutes=await Promise.all(movements.map(async m=>{
   let routeSystems=Array.isArray(m.routeSystems)?m.routeSystems.map(String):[];
   let routeLegDistances=Array.isArray(m.routeLegDistances)?m.routeLegDistances.map(Number):[];
