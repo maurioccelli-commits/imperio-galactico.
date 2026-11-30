@@ -911,7 +911,11 @@ app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  await settleFleetMovements(req.playerId);
  const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}},targetPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}}},orderBy:{arrivesAt:"asc"},take:40});
- res.json(serialize({movements}));
+ const routeIds=[...new Set(movements.flatMap(m=>Array.isArray(m.routeSystems)?m.routeSystems.map(String):[]))];
+ const routeRecords=routeIds.length?await prisma.starSystem.findMany({where:{id:{in:routeIds}},select:{id:true,name:true}}):[];
+ const routeNames=new Map(routeRecords.map(s=>[s.id,s.name]));
+ const enriched=movements.map(m=>({...m,routeSystemNames:Array.isArray(m.routeSystems)?m.routeSystems.map(id=>routeNames.get(String(id))??"Sistema desconocido"):[]}));
+ res.json(serialize({movements:enriched}));
 });
 
 app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
@@ -1222,6 +1226,10 @@ app.get("/api/registry", async (req: AuthenticatedRequest, res) => {
       prisma.galacticEvent.findMany({ where: { status: "completed" }, orderBy: { endsAt: "desc" }, take: 50 }),
       prisma.fleetMovement.findMany({ where: { playerId: req.playerId, status: { in: ["completed", "failed"] } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } }, orderBy: { departedAt: "desc" }, take: 50 })
     ]);
+    const registryRouteIds = [...new Set(fleetMovements.flatMap(m => Array.isArray(m.routeSystems) ? m.routeSystems.map(String) : []))];
+    const registryRouteRecords = registryRouteIds.length ? await prisma.starSystem.findMany({ where: { id: { in: registryRouteIds } }, select: { id: true, name: true } }) : [];
+    const registryRouteNames = new Map(registryRouteRecords.map(system => [system.id, system.name]));
+    const enrichedFleetMovements = fleetMovements.map(m => ({ ...m, routeSystemNames: Array.isArray(m.routeSystems) ? m.routeSystems.map(id => registryRouteNames.get(String(id)) ?? "Sistema desconocido") : [] }));
     const entries = [
       ...constructions.map(x => ({ type: "construction", title: "Construcción completada", description: x.planet.name + " · " + x.buildingType + " nivel " + x.targetLevel, date: x.completesAt })),
       ...research.map(x => ({ type: "research", title: "Investigación completada", description: x.planet.name + " · " + x.technologyId + " nivel " + x.targetLevel, date: x.completesAt })),
@@ -1229,7 +1237,7 @@ app.get("/api/registry", async (req: AuthenticatedRequest, res) => {
       ...discoveries.map(x => ({ type: "discovery", title: "Nuevo sistema descubierto", description: x.system.name, date: x.discoveredAt })),
       ...galacticEvents.map(x => ({ type: "event", title: "Acontecimiento galáctico", description: x.title + " · " + x.description, date: x.endsAt }))
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 100);
-    return res.json(serialize({ entries, fleetMovements }));
+    return res.json(serialize({ entries, fleetMovements: enrichedFleetMovements }));
   } catch (error) {
     console.error("No se pudo cargar el registro imperial:", error);
     return res.status(503).json({ error: "No se pudo consultar el registro imperial." });
