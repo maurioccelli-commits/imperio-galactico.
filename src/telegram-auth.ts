@@ -6,7 +6,7 @@ type TelegramUser = { id: number; first_name?: string; last_name?: string; usern
 
 export type AuthenticatedRequest = Request & { telegramUser?: TelegramUser; playerId?: string };
 
-function validateInitData(raw: string, botToken: string): TelegramUser | null {
+export function validateInitData(raw: string, botToken: string): TelegramUser | null {
   try {
     const params = new URLSearchParams(raw);
     const entries = [...params.entries()];
