@@ -366,25 +366,30 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
     const adminTelegramId = String(req.telegramUser!.id);
-    // Limita el envío de códigos para evitar abuso del bot y fatiga de autorización.
+    // Conteo e inserción serializables: evita que solicitudes simultáneas superen el límite.
     const rateWindowStart = new Date(Date.now() - 10 * 60 * 1000);
-    const recentChallenges = await prisma.adminActionChallenge.count({
-      where: { adminTelegramId, createdAt: { gt: rateWindowStart } }
-    });
-    if (recentChallenges >= 3) {
+    const rateLimitedCreation = await prisma.$transaction(async tx => {
+      const recentChallenges = await tx.adminActionChallenge.count({
+        where: { adminTelegramId, createdAt: { gt: rateWindowStart } }
+      });
+      if (recentChallenges >= 3) return { limited: true as const };
+      const created = await tx.adminActionChallenge.create({
+        data: {
+          adminTelegramId,
+          tokenHash: sha256(token),
+          actionHash: sha256(payloadJson),
+          payload: payload as any,
+          expiresAt,
+          secondFactorCodeHash: sha256(secondFactorCode),
+          secondFactorExpiresAt: expiresAt
+        }
+      });
+      return { limited: false as const, created };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 10000 });
+    if (rateLimitedCreation.limited) {
       return res.status(429).json({ error: "Se alcanzó el límite de 3 códigos de seguridad cada 10 minutos. Esperá antes de volver a intentarlo." });
     }
-    const created = await prisma.adminActionChallenge.create({
-      data: {
-        adminTelegramId,
-        tokenHash: sha256(token),
-        actionHash: sha256(payloadJson),
-        payload: payload as any,
-        expiresAt,
-        secondFactorCodeHash: sha256(secondFactorCode),
-        secondFactorExpiresAt: expiresAt
-      }
-    });
+    const created = rateLimitedCreation.created;
     try {
       const telegramResponse = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
         method: "POST",
@@ -401,6 +406,9 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     res.json({ challenge: token, expiresAt: expiresAt.toISOString(), operation, model: model.name, recordId });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    if ((error as any)?.code === "P2034") {
+      return res.status(429).json({ error: "Otra solicitud de código se procesó al mismo tiempo. Esperá un momento antes de volver a intentarlo." });
+    }
     if (message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
     res.status(400).json({ error: message || "No se pudo preparar la operación administrativa." });
   }
