@@ -713,6 +713,20 @@ async function settleFleetMovements(playerId: string) {
    } else if(current.missionType==="pirate_raid"){
     const defenderPlayerId=target.mainOwnerId||target.ownerId;
     if(!defenderPlayerId||defenderPlayerId===playerId){
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
+     ]);
+     if(home?.system&&meeting?.system){
+      const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
+      const speeds=Object.keys(fleet).map(type=>shipCatalog[type]?.speed||60);
+      const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+      await tx.fleetMovement.create({data:{
+       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",
+       fleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+       distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+      }});
+     }
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
      return;
     }
