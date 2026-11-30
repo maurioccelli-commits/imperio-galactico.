@@ -106,6 +106,14 @@ function parseAdminData(model: any, raw: any, operation: string) {
   return output;
 }
 
+function canonicalJson(value: any): string {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
 function sha256(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -209,7 +217,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
       if (!current) return res.status(404).json({ error: "El registro ya no existe." });
     }
     const payload = { operation, model: model.name, recordId, data, reason };
-    const payloadJson = JSON.stringify(payload);
+    const payloadJson = canonicalJson(payload);
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
     await prisma.adminActionChallenge.create({
@@ -241,7 +249,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
         throw new Error("CONFIRMATION_INVALID");
       }
       const payload = challenge.payload as any;
-      if (sha256(JSON.stringify(payload)) !== challenge.actionHash) throw new Error("CONFIRMATION_INVALID");
+      if (sha256(canonicalJson(payload)) !== challenge.actionHash) throw new Error("CONFIRMATION_INVALID");
       const requiredPhrase = payload.operation === "delete" ? "ELIMINAR" : "CONFIRMAR";
       if (phrase !== requiredPhrase) throw new Error("CONFIRMATION_PHRASE");
       const consumed = await tx.adminActionChallenge.updateMany({
