@@ -275,6 +275,35 @@ test("admin editor accepts return movements that depart from a planet no longer 
   });
 });
 
+test("admin editor permits pirate returns only for the Corsarios del Vacío NPC", async () => {
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Corsarios del Vacío" }) },
+    planet: { findUnique: async ({ where }) => ({ id: where.id }) }
+  };
+  await validateAdminOwnershipConsistency(client, "FleetMovement", {
+    playerId: "pirate-npc",
+    originPlanetId: "neutral-origin",
+    targetPlanetId: "neutral-destination",
+    missionType: "pirate_return"
+  });
+});
+
+test("admin editor rejects forged pirate returns from ordinary players", async () => {
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
+    planet: { findUnique: async ({ where }) => ({ id: where.id }) }
+  };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "FleetMovement", {
+      playerId: "player-a",
+      originPlanetId: "origin",
+      targetPlanetId: "destination",
+      missionType: "pirate_return"
+    }),
+    /solo puede pertenecer a Corsarios del Vacío/
+  );
+});
+
 test("admin editor rejects return movements whose safe destination belongs to another player", async () => {
   const client = {
     planet: {
