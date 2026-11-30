@@ -504,7 +504,7 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
   })
   .catch(()=>{});
 })();
-</script></body></html>\`);
+</script></body></html>`);
 });
 app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   const parsed = z.string().trim().min(3).max(24).safeParse(req.query.commanderName);
