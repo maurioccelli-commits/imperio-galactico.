@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency } from "../dist/admin-console.js";
+import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 test("administrator confirmation hashes are independent of JSON key ordering", () => {
   assert.equal(
@@ -293,5 +293,28 @@ test("admin editor rejects return movements whose safe destination belongs to an
       missionType: "return"
     }),
     /destino del regreso debe pertenecer/
+  );
+});
+
+
+test("admin editor rejects negative economic balances and invalid ship quantities", () => {
+  assert.throws(() => validateAdminDomainValues("Planet", { iron: -1n }), /no puede ser negativo/);
+  assert.throws(() => validateAdminDomainValues("Planet", { credits: -5n }), /no puede ser negativo/);
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: -1 }), /no puede ser negativo/);
+  assert.throws(() => validateAdminDomainValues("FleetMission", { quantity: 0 }), /al menos una nave/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: -2 } }), /entero no negativo/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 1.5 } }), /entero no negativo/);
+});
+
+test("admin editor accepts legitimate nonnegative resources and fleet metadata", () => {
+  assert.doesNotThrow(() => validateAdminDomainValues("Planet", { iron: 0n, credits: 100n, population: 0 }));
+  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }));
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 3, _targetMovementId: "movement-1" } }));
+});
+
+test("admin editor validates merged numeric values when an update changes another field", () => {
+  assert.throws(
+    () => validateAdminDomainValues("Ship", { playerId: "player-b" }, { quantity: -4 }),
+    /no puede ser negativo/
   );
 });
