@@ -906,7 +906,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
  const selected=Object.entries(parsed.data.fleet).filter(([,qty])=>qty>0) as [string,number][];
  if(!selected.length)return res.status(400).json({error:"Seleccioná al menos una nave militar."});
  try{
-  const movement=await prisma.$transaction(async tx=>{
+  const movement=await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    const [contact,origin,ships]=await Promise.all([
     tx.fleetMovement.findFirst({where:{id:parsed.data.contactMovementId,playerId:{not:req.playerId!},missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{targetPlanet:{include:{system:true}}}}),
     tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
@@ -926,7 +926,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
    for(const [type,qty] of selected)await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
    return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:contact.targetPlanet.id,missionType:"intercept",fleet:{...parsed.data.fleet,_targetMovementId:contact.id},routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize(movement));
  }catch(error){
   const code=error instanceof Error?error.message:"";
