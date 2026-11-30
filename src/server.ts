@@ -9,6 +9,7 @@ import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconom
 import { researchDefinitions, researchCost, researchDuration, settleResearch } from "./research.js";
 import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
+import { findHyperlanePath } from "./hyperlanes.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -564,38 +565,9 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
 
 async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number},db:any=prisma,blockedEdges:Set<string>=new Set()):Promise<{distance:number;systems:string[];legDistances:number[]}>{
  const direct=Math.max(1,Math.hypot(fromSystem.x-toSystem.x,fromSystem.y-toSystem.y));
- if(fromSystem.id===toSystem.id)return {distance:0,systems:[fromSystem.id],legDistances:[]};
- const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true,x:true,y:true}},toSystem:{select:{id:true,x:true,y:true}}}});
- const graph=new Map<string,Array<{to:string;cost:number}>>();
- const previousLegCost=new Map<string,number>();
- for(const route of routes){
-  if(!graph.has(route.fromSystemId))graph.set(route.fromSystemId,[]);
-  if(!graph.has(route.toSystemId))graph.set(route.toSystemId,[]);
-  const cost=Number(route.distance)*0.45;
-  graph.get(route.fromSystemId)!.push({to:route.toSystemId,cost});
-  graph.get(route.toSystemId)!.push({to:route.fromSystemId,cost});
- }
- const distances=new Map<string,number>([[fromSystem.id,0]]),previous=new Map<string,string>(),pending=new Set<string>([fromSystem.id]);
- while(pending.size){
-  let current:string|undefined;
-  for(const id of pending)if(current===undefined||(distances.get(id)??Infinity)<(distances.get(current)??Infinity))current=id;
-  if(!current)break;
-  pending.delete(current);
-  for(const edge of graph.get(current)??[]){
-   if(blockedEdges.has([current,edge.to].sort().join("::")))continue;
-   const candidate=(distances.get(current)??Infinity)+edge.cost;
-   if(candidate<(distances.get(edge.to)??Infinity)){distances.set(edge.to,candidate);previous.set(edge.to,current);previousLegCost.set(edge.to,edge.cost);pending.add(edge.to);}
-  }
- }
- const routed=distances.get(toSystem.id);
- if(routed===undefined||routed>=direct)return {distance:direct,systems:[fromSystem.id,toSystem.id],legDistances:[direct]};
- const path=[toSystem.id];let cursor=toSystem.id;
- while(cursor!==fromSystem.id){const parent=previous.get(cursor);if(!parent)break;path.unshift(parent);cursor=parent;}
- const legDistances:number[]=[];
- for(let i=1;i<path.length;i++)legDistances.push(previousLegCost.get(path[i])??0);
- return {distance:routed,systems:path,legDistances};
+ const routes=await db.hyperlaneRoute.findMany({where:{playerId},select:{fromSystemId:true,toSystemId:true,distance:true}});
+ return findHyperlanePath(fromSystem.id,toSystem.id,direct,routes,blockedEdges);
 }
-
 
 async function calculateHyperlaneAlternatives(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number}):Promise<Array<{distance:number;systems:string[];legDistances:number[]}>>{
  const primary=await calculateHyperlaneDistance(playerId,fromSystem,toSystem);
