@@ -13,7 +13,7 @@ import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
 import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "./fleet-movements.js";
-import { resolvePirateRaid } from "./pirate-raid.js";
+import { isPirateRaidCooldownActive, resolvePirateRaid } from "./pirate-raid.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -820,6 +820,11 @@ async function ensurePirateFleetContact(playerId:string) {
  if(active)return;
  const returning=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
  if(returning)return;
+ const lastRaid=await prisma.fleetMovement.findFirst({
+  where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:{in:["completed","failed"]}},
+  orderBy:{departedAt:"desc"},select:{departedAt:true}
+ });
+ if(isPirateRaidCooldownActive(lastRaid?.departedAt??null,now))return;
  await prisma.fleetMovement.updateMany({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound"},data:{status:"completed"}});
  const origin=await prisma.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
  if(!origin?.system)return;
