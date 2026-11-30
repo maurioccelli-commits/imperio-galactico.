@@ -982,10 +982,17 @@ async function ensurePirateFleetContact(playerId:string) {
    researchLevels:research.map(item=>item.level)
   },shipCatalog);
   const pirateFleet=buildPirateFleet(progressScore,shipCatalog).fleet;
-  const distance=Math.max(1,Math.hypot(origin.system.x-targetSystem.x,origin.system.y-targetSystem.y));
+  // Las incursiones piratas usan la misma red hiperespacial que el resto
+  // de las flotas; así las rutas imperiales también afectan su distancia y tiempo.
+  const route=await calculateHyperlaneDistance(pirate.id,origin.system,targetSystem,tx);
   const pirateSpeed=Math.min(...Object.keys(pirateFleet).map(type=>shipCatalog[type]?.speed||60));
-  const travelSeconds=Math.max(900,Math.ceil(distance/pirateSpeed*3600));
-  await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:pirateFleet,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+  const travelSeconds=Math.max(900,Math.ceil(route.distance/pirateSpeed*3600));
+  await tx.fleetMovement.create({data:{
+   playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,
+   missionType:"pirate_raid",fleet:pirateFleet,
+   routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
+   travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)
+  }});
  });
 }
 
