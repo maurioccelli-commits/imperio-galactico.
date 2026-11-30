@@ -1,3 +1,7 @@
+export function shouldTransferFleetOnArrival(missionType: string): boolean {
+  return missionType === "move" || missionType === "return";
+}
+
 export function fleetReturnTravelSeconds(distance: number, shipSpeeds: number[]): number {
   const validSpeeds = shipSpeeds.filter(speed => Number.isFinite(speed) && speed > 0);
   const slowestSpeed = validSpeeds.length ? Math.min(...validSpeeds) : 60;
