@@ -1020,7 +1020,7 @@ app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
  const parsed=z.object({fromSystemId:z.string().min(1),toSystemId:z.string().min(1)}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:"Elegí los dos sistemas para establecer la ruta."});
  try{
-  const route=await prisma.$transaction(async tx=>{
+  const route=await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    if(parsed.data.fromSystemId===parsed.data.toSystemId)throw new Error("SAME_SYSTEM");
    const [origin,discovered,existing,from,to]=await Promise.all([
     tx.planet.findFirst({where:{systemId:parsed.data.fromSystemId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},orderBy:{credits:"desc"}}),
@@ -1038,7 +1038,7 @@ app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
    const distance=Math.max(1,Math.hypot(from.x-to.x,from.y-to.y));
    await tx.planet.update({where:{id:origin.id},data:{credits:{decrement:2000n},fuel:{decrement:1000n},crystal:{decrement:500n}}});
    return tx.hyperlaneRoute.create({data:{playerId:req.playerId!,fromSystemId:from.id,toSystemId:to.id,distance},include:{fromSystem:true,toSystem:true}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize({route}));
  }catch(error){
   const code=error instanceof Error?error.message:"";
