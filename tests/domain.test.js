@@ -218,7 +218,7 @@ test("only player fleet transfers and returns are added to destination inventori
   assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
 
-import { isPirateRaidCooldownActive, resolvePirateRaid } from "../dist/pirate-raid.js";
+import { isPirateRaidCooldownActive, resolvePirateRaid, resolvePirateRaidFromBattle } from "../dist/pirate-raid.js";
 
 test("pirate raids only loot after victory and respect surviving cargo capacity", () => {
   const resources = {
@@ -238,6 +238,18 @@ test("pirate raids only loot after victory and respect surviving cargo capacity"
   assert.equal(result.loot.uranium, 7n);
   assert.equal(result.cargoUsed, 100n);
   assert.equal(Object.values(result.loot).reduce((sum, value) => sum + value, 0n), 100n);
+});
+
+
+test("pirate loot resolution reuses the supplied battle result", () => {
+  const battle = resolveFleetBattle({ fighter: 3, corvette: 1 }, {}, shipCatalog);
+  const result = resolvePirateRaidFromBattle(battle, {
+    iron: 1000n, titanium: 500n, uranium: 300n, crystal: 200n,
+    fuel: 400n, food: 600n, credits: 900n, energy: 100n
+  }, 100);
+  assert.equal(result.battle, battle);
+  assert.equal(result.battle.attackerWon, true);
+  assert.equal(result.cargoUsed, 100n);
 });
 
 test("pirate raids take no resources after defeat", () => {
