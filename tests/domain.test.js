@@ -278,3 +278,47 @@ test("pirate raid cooldown prevents immediate respawns but expires on schedule",
   assert.equal(isPirateRaidCooldownActive(new Date("2026-11-30T17:59:59.000Z"), now), true);
   assert.equal(isPirateRaidCooldownActive(new Date("2026-11-30T18:00:01.000Z"), now), false);
 });
+
+
+import { buildPirateFleet, pirateProgressScore } from "../dist/pirate-difficulty.js";
+
+test("pirate difficulty starts with a bounded patrol for a new empire", () => {
+  const score = pirateProgressScore({
+    ships: { scout: 20, transport: 10, colonizer: 5 },
+    planetBuildingLevels: [2],
+    researchLevels: []
+  }, shipCatalog);
+  const difficulty = buildPirateFleet(score, shipCatalog);
+  assert.equal(score, 60);
+  assert.equal(difficulty.targetPower, 135);
+  assert.deepEqual(difficulty.fleet, { fighter: 2 });
+});
+
+test("pirate difficulty scales with military ships, buildings, worlds and research", () => {
+  const early = pirateProgressScore({
+    ships: { fighter: 1 },
+    planetBuildingLevels: [2],
+    researchLevels: []
+  }, shipCatalog);
+  const developed = pirateProgressScore({
+    ships: { corvette: 2, frigate: 1, transport: 20 },
+    planetBuildingLevels: [6, 5, 4],
+    researchLevels: [2, 3, 1]
+  }, shipCatalog);
+  const earlyFleet = buildPirateFleet(early, shipCatalog);
+  const developedFleet = buildPirateFleet(developed, shipCatalog);
+  assert.ok(developed > early);
+  assert.ok(developedFleet.targetPower > earlyFleet.targetPower);
+  assert.ok(Object.values(developedFleet.fleet).reduce((sum, count) => sum + count, 0)
+    > Object.values(earlyFleet.fleet).reduce((sum, count) => sum + count, 0));
+  assert.equal(developedFleet.fleet.transport, undefined);
+});
+
+test("pirate fleet scaling is capped and never creates unbounded capital fleets", () => {
+  const difficulty = buildPirateFleet(1_000_000, shipCatalog);
+  assert.equal(difficulty.targetPower, 5000);
+  assert.ok((difficulty.fleet.cruiser || 0) <= 2);
+  assert.ok((difficulty.fleet.frigate || 0) <= 4);
+  assert.ok((difficulty.fleet.corvette || 0) <= 6);
+  assert.ok((difficulty.fleet.fighter || 0) <= 8);
+});
