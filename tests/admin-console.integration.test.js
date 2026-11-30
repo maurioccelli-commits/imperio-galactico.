@@ -30,7 +30,9 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
         tokenHash: hash(token),
         actionHash: hash(canonicalJson(payload)),
         payload,
-        expiresAt: new Date(Date.now() + 60_000)
+        expiresAt: new Date(Date.now() + 60_000),
+        secondFactorCodeHash: hash("a1b2c3d4e5f6"),
+        secondFactorExpiresAt: new Date(Date.now() + 60_000)
       }
     });
     return token;
@@ -39,7 +41,7 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
   async function action(operation, recordId, data, reason) {
     const payload = { operation, model: "Player", recordId, data, reason };
     const token = await prepare(payload);
-    return executeAdminAction(db, token, adminTelegramId, operation === "delete" ? "ELIMINAR" : "CONFIRMAR");
+    return executeAdminAction(db, token, adminTelegramId, operation === "delete" ? "ELIMINAR" : "CONFIRMAR", "a1b2c3d4e5f6");
   }
 
   try {
@@ -93,7 +95,7 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
     };
     const rollbackToken = await prepare(rollbackPayload);
     await assert.rejects(
-      executeAdminAction(db, rollbackToken, adminTelegramId, "CONFIRMAR")
+      executeAdminAction(db, rollbackToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6")
     );
     assert.equal(await db.player.count({ where: { commanderName: rollbackName } }), 0);
     const rollbackChallenge = await db.adminActionChallenge.findUnique({
@@ -114,8 +116,8 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
     };
     const concurrentToken = await prepare(concurrentPayload);
     const concurrentResults = await Promise.allSettled([
-      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR"),
-      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR")
+      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6")
     ]);
     assert.equal(concurrentResults.filter((result) => result.status === "fulfilled").length, 1);
     assert.equal(await db.player.count({ where: { commanderName: concurrentName } }), 1);
