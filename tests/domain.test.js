@@ -218,7 +218,7 @@ test("only player fleet transfers and returns are added to destination inventori
   assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
 
-import { resolvePirateRaid } from "../dist/pirate-raid.js";
+import { isPirateRaidCooldownActive, resolvePirateRaid } from "../dist/pirate-raid.js";
 
 test("pirate raids only loot after victory and respect surviving cargo capacity", () => {
   const resources = {
@@ -269,4 +269,12 @@ test("pirate loot is zero when cargo capacity or resources are unavailable", () 
   );
   assert.equal(result.cargoUsed, 0n);
   assert.equal(Object.values(result.loot).every(value => value === 0n), true);
+});
+
+test("pirate raid cooldown prevents immediate respawns but expires on schedule", () => {
+  const now = new Date("2026-11-30T18:00:00.000Z");
+  assert.equal(isPirateRaidCooldownActive(null, now), false);
+  assert.equal(isPirateRaidCooldownActive(new Date("2026-11-30T12:00:00.000Z"), now), false);
+  assert.equal(isPirateRaidCooldownActive(new Date("2026-11-30T17:59:59.000Z"), now), true);
+  assert.equal(isPirateRaidCooldownActive(new Date("2026-11-30T18:00:01.000Z"), now), false);
 });
