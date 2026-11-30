@@ -6,6 +6,7 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
+const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key)/i;
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
@@ -37,6 +38,17 @@ function jsonSafe(value: any): any {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, jsonSafe(item)]));
   }
   return value;
+}
+
+function adminSafe(value: any): any {
+  if (Array.isArray(value)) return value.map(adminSafe);
+  if (value && typeof value === "object") {
+    if (value instanceof Date || Buffer.isBuffer(value)) return jsonSafe(value);
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !SENSITIVE_FIELD.test(key))
+      .map(([key, item]) => [key, adminSafe(item)]));
+  }
+  return jsonSafe(value);
 }
 
 function parseScalar(field: any, value: any): any {
@@ -92,7 +104,7 @@ function parseAdminData(model: any, raw: any, operation: string) {
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
     const field = model.fields.find((item: any) => item.name === name);
-    if (!field || (field.kind !== "scalar" && field.kind !== "enum")) {
+    if (!field || SENSITIVE_FIELD.test(name) || (field.kind !== "scalar" && field.kind !== "enum")) {
       throw new Error("El campo " + name + " no existe o no es un campo simple.");
     }
     if (field.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
@@ -155,7 +167,7 @@ adminRouter.get("/players", async (_req, res) => {
       orderBy: { createdAt: "asc" },
       select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
     });
-    res.json({ players: jsonSafe(players) });
+    res.json({ players: adminSafe(players) });
   } catch (error) {
     console.error("Admin player list failed:", error);
     res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
@@ -185,7 +197,7 @@ adminRouter.get("/players/:id/snapshot", async (req, res) => {
       where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] },
       orderBy: { createdAt: "desc" }, take: 200
     });
-    res.json({ player: jsonSafe(player), battleReports: jsonSafe(battleReports) });
+    res.json({ player: adminSafe(player), battleReports: adminSafe(battleReports) });
   } catch (error) {
     console.error("Admin player snapshot failed:", error);
     res.status(503).json({ error: "No se pudo cargar la partida completa." });
@@ -196,7 +208,7 @@ adminRouter.get("/models", (_req, res) => {
   const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
     name: model.name,
     idField: idFieldFor(model).name,
-    fields: model.fields.filter((field: any) => field.kind === "scalar" || field.kind === "enum").map((field: any) => ({
+    fields: model.fields.filter((field: any) => !SENSITIVE_FIELD.test(field.name) && (field.kind === "scalar" || field.kind === "enum")).map((field: any) => ({
       name: field.name,
       type: field.type,
       kind: field.kind,
@@ -220,7 +232,7 @@ adminRouter.get("/models/:model/records", async (req, res) => {
       delegate.findMany({ orderBy: { [idField.name]: "asc" }, take, skip }),
       delegate.count()
     ]);
-    res.json({ records: jsonSafe(records), count, take, skip });
+    res.json({ records: adminSafe(records), count, take, skip });
   } catch (error) {
     if (error instanceof Error && error.message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
     console.error("Admin records failed:", error);
