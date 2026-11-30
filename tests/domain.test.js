@@ -291,7 +291,12 @@ test("pirate difficulty starts with a bounded patrol for a new empire", () => {
   const difficulty = buildPirateFleet(score, shipCatalog);
   assert.equal(score, 60);
   assert.equal(difficulty.targetPower, 135);
-  assert.deepEqual(difficulty.fleet, { fighter: 2 });
+  assert.deepEqual(difficulty.fleet, { corvette: 1, fighter: 1 });
+  const attackPower = Object.entries(difficulty.fleet).reduce(
+    (sum, [type, quantity]) => sum + shipCatalog[type].attack * quantity, 0
+  );
+  assert.equal(attackPower, 130);
+  assert.ok(attackPower <= difficulty.targetPower);
 });
 
 test("pirate difficulty scales with military ships, buildings, worlds and research", () => {
@@ -317,8 +322,13 @@ test("pirate difficulty scales with military ships, buildings, worlds and resear
 test("pirate fleet scaling is capped and never creates unbounded capital fleets", () => {
   const difficulty = buildPirateFleet(1_000_000, shipCatalog);
   assert.equal(difficulty.targetPower, 5000);
-  assert.ok((difficulty.fleet.cruiser || 0) <= 2);
-  assert.ok((difficulty.fleet.frigate || 0) <= 4);
-  assert.ok((difficulty.fleet.corvette || 0) <= 6);
-  assert.ok((difficulty.fleet.fighter || 0) <= 8);
+  assert.ok((difficulty.fleet.cruiser || 0) <= 4);
+  assert.ok((difficulty.fleet.frigate || 0) <= 6);
+  assert.ok((difficulty.fleet.corvette || 0) <= 10);
+  assert.ok((difficulty.fleet.fighter || 0) <= 12);
+  const attackPower = Object.entries(difficulty.fleet).reduce(
+    (sum, [type, quantity]) => sum + shipCatalog[type].attack * quantity, 0
+  );
+  assert.ok(attackPower <= difficulty.targetPower);
+  assert.ok(difficulty.targetPower - attackPower < shipCatalog.fighter.attack);
 });
