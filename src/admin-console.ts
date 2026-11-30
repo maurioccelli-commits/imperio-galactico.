@@ -157,7 +157,7 @@ export function validateAdminChallenge(
 
 export async function executeAdminAction(client: any, token: string, adminTelegramId: string, phrase: string, secondFactorCode: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("CONFIRMATION_INVALID");
-  return client.$transaction(async (tx: any) => {
+  const outcome = await client.$transaction(async (tx: any) => {
     const now = new Date();
     const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
     const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, secondFactorCode, now);
@@ -168,6 +168,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         data: { secondFactorAttempts: { increment: 1 }, ...(attempts >= 5 ? { expiresAt: now } : {}) }
       });
     }
+    if (challengeFailure === "SECOND_FACTOR_INVALID") return { failure: challengeFailure };
     if (challengeFailure) throw new Error(challengeFailure);
     if (!challenge) throw new Error("CONFIRMATION_INVALID");
     const payload = challenge.payload as any;
@@ -212,6 +213,8 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     });
     return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
+  if (outcome && "failure" in outcome) throw new Error(outcome.failure);
+  return outcome;
 }
 
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
