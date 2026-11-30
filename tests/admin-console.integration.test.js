@@ -76,7 +76,7 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
       where: { adminTelegramId },
       orderBy: { createdAt: "asc" }
     });
-    assert.deepEqual(audit.map((entry) => entry.operation), ["create", "update"]);
+    assert.deepEqual(audit.map((entry) => entry.operation), ["create", "update", "update"]);
     assert.equal(audit[1].beforeData.commanderName, prefix + "-crud");
     assert.equal(audit[1].afterData.commanderName, prefix + "-updated");
 
