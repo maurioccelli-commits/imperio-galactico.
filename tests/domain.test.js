@@ -186,7 +186,7 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "../dist/fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
@@ -359,4 +359,42 @@ test("pirate progress aggregates the same ship type across multiple owned planet
     { shipType: "transport", quantity: 5 },
     { shipType: "fighter", quantity: -2 }
   ]), { fighter: 7, corvette: 2, transport: 5 });
+});
+
+
+test("serializable transaction retries transient write conflicts and returns the committed result", async () => {
+  let attempts = 0;
+  const result = await retrySerializableTransaction(async () => {
+    attempts++;
+    if (attempts < 3) {
+      const error = new Error("serialization conflict");
+      error.code = "P2034";
+      throw error;
+    }
+    return "committed";
+  });
+  assert.equal(result, "committed");
+  assert.equal(attempts, 3);
+});
+
+test("serializable transaction does not retry unrelated errors", async () => {
+  let attempts = 0;
+  await assert.rejects(retrySerializableTransaction(async () => {
+    attempts++;
+    const error = new Error("database unavailable");
+    error.code = "P1001";
+    throw error;
+  }), /database unavailable/);
+  assert.equal(attempts, 1);
+});
+
+test("serializable transaction stops after the configured retry limit", async () => {
+  let attempts = 0;
+  await assert.rejects(retrySerializableTransaction(async () => {
+    attempts++;
+    const error = new Error("serialization conflict");
+    error.code = "P2034";
+    throw error;
+  }, 2), /serialization conflict/);
+  assert.equal(attempts, 2);
 });
