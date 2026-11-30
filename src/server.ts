@@ -12,7 +12,7 @@ import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
-import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
+import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
 import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
@@ -736,7 +736,15 @@ async function settleFleetMovements(playerId: string) {
     return;
    }
    if(current.missionType==="colonize"){
-    const arrival=resolveColonizationArrival(fleet,!(target.ownerId||target.mainOwnerId||target.habitability<=0));
+    // Revalidar al aterrizar: varios convoyes pueden haber salido cuando aún
+    // había espacio, pero no deben superar el límite imperial al llegar.
+    const [ownedPlanetCount,colonizationProgress]=await Promise.all([
+     tx.planet.count({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}]}}),
+     tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId,technologyId:"advanced_colonization"}}})
+    ]);
+    const colonyLimit=3+(colonizationProgress?.level??0);
+    const targetAvailable=canFoundColony(target,ownedPlanetCount,colonyLimit);
+    const arrival=resolveColonizationArrival(fleet,targetAvailable);
     if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
     for(const [type,qty] of Object.entries(arrival.escortsToReturn))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
