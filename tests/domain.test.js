@@ -186,7 +186,7 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue } from "../dist/fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
@@ -208,4 +208,12 @@ test("returning fleets travel at the speed of their slowest surviving ship", () 
   assert.equal(fleetReturnTravelSeconds(1, [1000, 1000]), 60);
   assert.equal(fleetReturnTravelSeconds(10, []), 600);
   assert.equal(fleetReturnTravelSeconds(10, [0, -5, 50]), 720);
+});
+
+test("only player fleet transfers and returns are added to destination inventories", () => {
+  assert.equal(shouldTransferFleetOnArrival("move"), true);
+  assert.equal(shouldTransferFleetOnArrival("return"), true);
+  assert.equal(shouldTransferFleetOnArrival("pirate_raid"), false);
+  assert.equal(shouldTransferFleetOnArrival("intercept"), false);
+  assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
