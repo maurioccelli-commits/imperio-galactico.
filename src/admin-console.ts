@@ -146,11 +146,28 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
   const playerId = merged[rule.player];
   const planetId = merged[rule.planet];
   if (typeof playerId !== "string" || typeof planetId !== "string") throw new Error("La " + rule.label + " debe tener un jugador y un planeta de origen válidos.");
-  const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true, mainOwnerId: true } });
-  if (!planet) throw new Error("El planeta de origen de la " + rule.label + " no existe.");
-  // The capital is owned through mainOwnerId; colonies use ownerId.
-  if (planet.ownerId !== playerId && planet.mainOwnerId !== playerId) {
-    throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+
+  if (modelName === "FleetMovement" && merged.missionType === "return") {
+    // A return movement starts at the encounter/previous destination, which
+    // may no longer belong to the fleet owner. Its safe destination must.
+    const [origin, safeDestination] = await Promise.all([
+      client.planet.findUnique({ where: { id: planetId }, select: { id: true } }),
+      typeof merged.targetPlanetId === "string"
+        ? client.planet.findUnique({ where: { id: merged.targetPlanetId }, select: { ownerId: true, mainOwnerId: true } })
+        : null
+    ]);
+    if (!origin) throw new Error("El planeta de origen del movimiento de flota no existe.");
+    if (!safeDestination) throw new Error("El planeta de destino del regreso no existe.");
+    if (safeDestination.ownerId !== playerId && safeDestination.mainOwnerId !== playerId) {
+      throw new Error("El destino del regreso debe pertenecer al jugador de la flota.");
+    }
+  } else {
+    const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true, mainOwnerId: true } });
+    if (!planet) throw new Error("El planeta de origen de la " + rule.label + " no existe.");
+    // The capital is owned through mainOwnerId; colonies use ownerId.
+    if (planet.ownerId !== playerId && planet.mainOwnerId !== playerId) {
+      throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+    }
   }
   if (modelName === "FleetMission" && merged.targetPlanetId != null) {
     const target = await client.planet.findUnique({ where: { id: merged.targetPlanetId }, select: { systemId: true } });
