@@ -948,8 +948,13 @@ app.get("/api/galaxy/battles",async(req:AuthenticatedRequest,res)=>{
 
 async function ensurePirateFleetContact(playerId:string) {
  const commanderName="Corsarios del Vacío";
- let pirate=await prisma.player.findFirst({where:{commanderName}});
- if(!pirate)pirate=await prisma.player.create({data:{commanderName}});
+ // El NPC es global: serializar su creación evita duplicados cuando dos
+ // comandantes consultan contactos por primera vez al mismo tiempo.
+ const pirate=await prisma.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('imperio-galactico'), hashtext('corsarios-del-vacio'))`;
+  const existing=await tx.player.findFirst({where:{commanderName}});
+  return existing??tx.player.create({data:{commanderName}});
+ });
  await settleFleetMovements(pirate.id);
  const target=await prisma.planet.findFirst({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}],systemId:{not:null}},include:{system:true},orderBy:{isMainPlanet:"desc"}});
  if(!target?.system)return;
