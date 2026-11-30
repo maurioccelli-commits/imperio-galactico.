@@ -1413,39 +1413,41 @@ async function applyAetheriusarTestGrantOnce() {
     console.warn("Paquete de pruebas omitido: no se encontró el comandante Aetheriusar esperado.");
     return;
   }
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.testGrant.create({ data: { id: grantId, playerId } });
-      const capital = await tx.planet.findFirst({ where: { id: planetId, mainOwnerId: playerId } });
-      if (!capital) throw new Error("No se encontró la capital original de Aetheriusar; se cancela el paquete.");
-      await tx.planet.update({
-        where: { id: planetId },
-        data: {
-          iron: { increment: 100000n }, titanium: { increment: 50000n },
-          crystal: { increment: 30000n }, uranium: { increment: 20000n },
-          fuel: { increment: 50000n }, food: { increment: 50000n },
-          credits: { increment: 100000n }, energy: { increment: 20000n }
-        }
-      });
-      const fleet = [
-        ["scout", 20], ["transport", 10], ["fighter", 10],
-        ["corvette", 5], ["colonizer", 5]
-      ] as const;
-      for (const [shipType, quantity] of fleet) {
-        await tx.ship.upsert({
-          where: { playerId_planetId_shipType: { playerId, planetId, shipType } },
-          create: { playerId, planetId, shipType, quantity },
-          update: { quantity: { increment: quantity } }
-        });
+  const applied = await prisma.$transaction(async (tx) => {
+    const grant = await tx.testGrant.createMany({
+      data: [{ id: grantId, playerId }],
+      skipDuplicates: true
+    });
+    if (grant.count === 0) return false;
+
+    const capital = await tx.planet.findFirst({ where: { id: planetId, mainOwnerId: playerId } });
+    if (!capital) throw new Error("No se encontró la capital original de Aetheriusar; se cancela el paquete.");
+    await tx.planet.update({
+      where: { id: planetId },
+      data: {
+        iron: { increment: 100000n }, titanium: { increment: 50000n },
+        crystal: { increment: 30000n }, uranium: { increment: 20000n },
+        fuel: { increment: 50000n }, food: { increment: 50000n },
+        credits: { increment: 100000n }, energy: { increment: 20000n }
       }
     });
-    console.log("Paquete de pruebas de exploración y colonización aplicado una sola vez a Aetheriusar.");
-  } catch (error) {
-    if ((error as any)?.code === "P2002") {
-      console.log("El paquete de pruebas de Aetheriusar ya había sido aplicado; no se duplicó.");
-      return;
+    const fleet = [
+      ["scout", 20], ["transport", 10], ["fighter", 10],
+      ["corvette", 5], ["colonizer", 5]
+    ] as const;
+    for (const [shipType, quantity] of fleet) {
+      await tx.ship.upsert({
+        where: { playerId_planetId_shipType: { playerId, planetId, shipType } },
+        create: { playerId, planetId, shipType, quantity },
+        update: { quantity: { increment: quantity } }
+      });
     }
-    throw error;
+    return true;
+  });
+  if (applied) {
+    console.log("Paquete de pruebas de exploración y colonización aplicado una sola vez a Aetheriusar.");
+  } else {
+    console.log("El paquete de pruebas de Aetheriusar ya había sido aplicado; no se duplicó.");
   }
 }
 
