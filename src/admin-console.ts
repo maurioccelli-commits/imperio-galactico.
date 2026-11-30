@@ -185,7 +185,23 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
   const planetId = merged[rule.planet];
   if (typeof playerId !== "string" || typeof planetId !== "string") throw new Error("La " + rule.label + " debe tener un jugador y un planeta de origen válidos.");
 
-  if (modelName === "FleetMovement" && merged.missionType === "return") {
+  if (modelName === "FleetMovement" && merged.missionType === "pirate_return") {
+    // Las flotas piratas pertenecen al NPC neutral, no a un jugador humano.
+    // Su destino puede haber sido colonizado durante el viaje: en ese caso
+    // el movimiento queda pendiente hasta encontrar otra base neutral.
+    const [pirate, origin, destination] = await Promise.all([
+      client.player.findUnique({ where: { id: playerId }, select: { commanderName: true } }),
+      client.planet.findUnique({ where: { id: planetId }, select: { id: true } }),
+      typeof merged.targetPlanetId === "string"
+        ? client.planet.findUnique({ where: { id: merged.targetPlanetId }, select: { id: true } })
+        : null
+    ]);
+    if (pirate?.commanderName !== "Corsarios del Vacío") {
+      throw new Error("El retorno pirata solo puede pertenecer a Corsarios del Vacío.");
+    }
+    if (!origin) throw new Error("El planeta de origen del retorno pirata no existe.");
+    if (!destination) throw new Error("El planeta de destino del retorno pirata no existe.");
+  } else if (modelName === "FleetMovement" && merged.missionType === "return") {
     // A return movement starts at the encounter/previous destination, which
     // may no longer belong to the fleet owner. Its safe destination must.
     const [origin, safeDestination] = await Promise.all([
