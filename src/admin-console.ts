@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Router, type Response, type NextFunction } from "express";
 import { prisma } from "./db.js";
@@ -135,8 +135,9 @@ export function validateAdminChallenge(
   challenge: any,
   adminTelegramId: string,
   phrase: string,
+  secondFactorCode: string,
   now: Date = new Date()
-): "CONFIRMATION_INVALID" | "CONFIRMATION_PHRASE" | null {
+): "CONFIRMATION_INVALID" | "CONFIRMATION_PHRASE" | "SECOND_FACTOR_INVALID" | null {
   if (!challenge || challenge.adminTelegramId !== adminTelegramId || challenge.usedAt ||
       new Date(challenge.expiresAt).getTime() <= now.getTime()) {
     return "CONFIRMATION_INVALID";
@@ -144,16 +145,22 @@ export function validateAdminChallenge(
   if (sha256(canonicalJson(challenge.payload)) !== challenge.actionHash) {
     return "CONFIRMATION_INVALID";
   }
+  const factorExpiry = challenge.secondFactorExpiresAt ? new Date(challenge.secondFactorExpiresAt).getTime() : 0;
+  const suppliedFactorHash = /^[a-f0-9]{12}$/.test(secondFactorCode) ? Buffer.from(sha256(secondFactorCode), "hex") : Buffer.alloc(32);
+  const storedFactorHash = typeof challenge.secondFactorCodeHash === "string" && /^[a-f0-9]{64}$/.test(challenge.secondFactorCodeHash)
+    ? Buffer.from(challenge.secondFactorCodeHash, "hex") : Buffer.alloc(32);
+  if (!factorExpiry || factorExpiry <= now.getTime() || !challenge.secondFactorCodeHash ||
+      !timingSafeEqual(suppliedFactorHash, storedFactorHash)) return "SECOND_FACTOR_INVALID";
   const requiredPhrase = challenge.payload?.operation === "delete" ? "ELIMINAR" : "CONFIRMAR";
   return phrase === requiredPhrase ? null : "CONFIRMATION_PHRASE";
 }
 
-export async function executeAdminAction(client: any, token: string, adminTelegramId: string, phrase: string) {
+export async function executeAdminAction(client: any, token: string, adminTelegramId: string, phrase: string, secondFactorCode: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("CONFIRMATION_INVALID");
   return client.$transaction(async (tx: any) => {
     const now = new Date();
     const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
-    const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, now);
+    const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, secondFactorCode, now);
     if (challengeFailure) throw new Error(challengeFailure);
     if (!challenge) throw new Error("CONFIRMATION_INVALID");
     const payload = challenge.payload as any;
@@ -343,17 +350,36 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     }
     const payload = { operation, model: model.name, recordId, data, reason };
     const payloadJson = canonicalJson(payload);
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    if (!botToken) return res.status(503).json({ error: "No se puede enviar el código de seguridad: falta configurar el bot de Telegram." });
+    const secondFactorCode = randomBytes(6).toString("hex");
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-    await prisma.adminActionChallenge.create({
+    const adminTelegramId = String(req.telegramUser!.id);
+    const created = await prisma.adminActionChallenge.create({
       data: {
-        adminTelegramId: String(req.telegramUser!.id),
+        adminTelegramId,
         tokenHash: sha256(token),
         actionHash: sha256(payloadJson),
         payload: payload as any,
-        expiresAt
+        expiresAt,
+        secondFactorCodeHash: sha256(secondFactorCode),
+        secondFactorExpiresAt: expiresAt
       }
     });
+    try {
+      const telegramResponse = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: adminTelegramId, text: "Código de autorización de Imperio Galáctico: " + secondFactorCode + "\\nOperación: " + operation + " · " + model.name + "\\nVence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje." }),
+        signal: AbortSignal.timeout(8000)
+      });
+      const telegramResult = await telegramResponse.json() as { ok?: boolean };
+      if (!telegramResponse.ok || !telegramResult.ok) throw new Error("TELEGRAM_DELIVERY_FAILED");
+    } catch {
+      await prisma.adminActionChallenge.delete({ where: { id: created.id } }).catch(() => undefined);
+      return res.status(503).json({ error: "Telegram no pudo entregar el código. La operación fue cancelada y no se aplicaron cambios." });
+    }
     res.json({ challenge: token, expiresAt: expiresAt.toISOString(), operation, model: model.name, recordId });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
@@ -365,14 +391,16 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
 adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
   const token = typeof req.body?.challenge === "string" ? req.body.challenge : "";
   const phrase = typeof req.body?.confirmation === "string" ? req.body.confirmation : "";
+  const secondFactorCode = typeof req.body?.secondFactorCode === "string" ? req.body.secondFactorCode.trim().toLowerCase() : "";
   if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ error: "Confirmación inválida o vencida." });
   try {
-    const result = await executeAdminAction(prisma, token, String(req.telegramUser!.id), phrase);
+    const result = await executeAdminAction(prisma, token, String(req.telegramUser!.id), phrase, secondFactorCode);
     res.json({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "CONFIRMATION_INVALID") return res.status(409).json({ error: "La confirmación venció, ya fue usada o no corresponde a esta cuenta." });
     if (message === "CONFIRMATION_PHRASE") return res.status(400).json({ error: "La frase de confirmación no coincide." });
+    if (message === "SECOND_FACTOR_INVALID") return res.status(401).json({ error: "El código de Telegram es incorrecto o venció. Prepará una nueva operación." });
     if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
@@ -416,7 +444,7 @@ export const adminConsoleHtml = String.raw`<!doctype html>
  $("model").addEventListener("change",()=>loadRecords().catch(e=>say(e.message,true)));
  $("refresh").addEventListener("click",()=>loadRecords().then(()=>say("Registros actualizados.")).catch(e=>say(e.message,true)));
  $("new").addEventListener("click",()=>{selectedId=null;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));$("editor").value="{}";$("editor-title").textContent="Nuevo registro · completá los campos requeridos";});
- async function confirmAction(operation,data){const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const accepted=window.prompt("SEGUNDA CONFIRMACIÓN\nEntidad: "+selectedModel+"\nOperación: "+operation+"\nVence: "+new Date(challenge.expiresAt).toLocaleTimeString()+"\nEscribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
+ async function confirmAction(operation,data){const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const code=window.prompt("Telegram envió un código de seguridad al administrador. Ingresalo para continuar.");if(!code){say("Operación cancelada. No se modificaron datos.");return}const accepted=window.prompt("Escribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase,secondFactorCode:code.trim().toLowerCase()})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
  $("save").addEventListener("click",async()=>{try{const raw=JSON.parse($("editor").value);if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("El editor debe contener un objeto JSON.");if(selectedId)delete raw[models.find(m=>m.name===selectedModel).idField];await confirmAction(selectedId?"update":"create",raw)}catch(e){say(e.message,true)}});
  $("delete").addEventListener("click",async()=>{if(!selectedId){say("Seleccioná un registro para eliminar.",true);return}try{await confirmAction("delete",null)}catch(e){say(e.message,true)}});
  async function loadAudit(){const data=await api("/audit");$("audit").innerHTML=data.records.length?data.records.map(item=>'<div class="audit"><b>'+escapeHtml(item.operation.toUpperCase())+' · '+escapeHtml(item.modelName)+'</b> · '+escapeHtml(item.recordId||"nuevo")+'<br>'+escapeHtml(item.reason)+'<br><span class="muted">Admin '+escapeHtml(item.adminTelegramId)+' · '+escapeHtml(new Date(item.createdAt).toLocaleString("es-AR"))+'</span></div>').join(""):'Sin operaciones registradas.'}
