@@ -119,3 +119,42 @@ test("hyperlane routing handles a trip within the same system", () => {
     legDistances: []
   });
 });
+
+import { resolveFleetBattle } from "../dist/fleet-combat.js";
+
+test("fleet combat calculates power and returns survivors and losses", () => {
+  const stats = {
+    fighter: { attack: 35, defense: 18 },
+    corvette: { attack: 95, defense: 100 }
+  };
+  const result = resolveFleetBattle({ fighter: 4 }, { corvette: 2 }, stats);
+  assert.equal(result.attackPower, 140);
+  assert.equal(result.defensePower, 200);
+  assert.equal(result.attackerWon, false);
+  assert.deepEqual(result.attacker.lost, { fighter: 2 });
+  assert.deepEqual(result.attacker.survivors, { fighter: 2 });
+  assert.deepEqual(result.defender.lost, { corvette: 1 });
+  assert.deepEqual(result.defender.survivors, { corvette: 1 });
+});
+
+test("fleet combat applies the existing loss caps in overwhelming battles", () => {
+  const stats = {
+    fighter: { attack: 1000, defense: 0 },
+    scout: { attack: 0, defense: 1 }
+  };
+  const result = resolveFleetBattle({ fighter: 10 }, { scout: 10 }, stats);
+  assert.equal(result.attackerWon, true);
+  assert.deepEqual(result.attacker.lost, {});
+  assert.deepEqual(result.attacker.survivors, { fighter: 10 });
+  assert.deepEqual(result.defender.lost, { scout: 10 });
+  assert.deepEqual(result.defender.survivors, {});
+});
+
+test("fleet combat treats unknown ship types as zero-power units", () => {
+  const result = resolveFleetBattle({ unknown: 3 }, { unknown: 2 }, {});
+  assert.equal(result.attackPower, 0);
+  assert.equal(result.defensePower, 0);
+  assert.equal(result.attackerWon, false);
+  assert.deepEqual(result.attacker.survivors, { unknown: 3 });
+  assert.deepEqual(result.defender.survivors, { unknown: 2 });
+});
