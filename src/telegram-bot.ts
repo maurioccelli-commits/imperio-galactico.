@@ -28,14 +28,21 @@ telegramBotRouter.post("/webhook", async (req: Request, res: Response) => {
   const update = req.body as TelegramUpdate;
   const text = update?.message?.text?.trim() ?? "";
   const chatId = update?.message?.chat?.id;
-  if (!chatId || !/^\/(start|help)(?:\s|$)/i.test(text)) return res.sendStatus(200);
+  const isMyIdRequest = /^\/myid(?:@[^\\s]+)?(?:\\s|$)/i.test(text);
+  const isWelcomeRequest = /^\/(start|help)(?:\\s|$)/i.test(text);
+  if (!chatId || (!isWelcomeRequest && !isMyIdRequest)) return res.sendStatus(200);
+  if (isMyIdRequest && update.message?.chat?.type !== "private") return res.sendStatus(200);
 
   const miniAppUrl = process.env.TELEGRAM_MINI_APP_URL;
-  const replyText = miniAppUrl
-    ? "¡Bienvenido a Imperio Galáctico, comandante! Abrí tu centro de mando desde el botón."
-    : "¡Bienvenido a Imperio Galáctico! El bot está conectado, pero la Mini App todavía no fue configurada.";
+  const telegramUserId = update.message?.from?.id;
+  if (isMyIdRequest && (!telegramUserId || !Number.isSafeInteger(telegramUserId))) return res.sendStatus(200);
+  const replyText = isMyIdRequest
+    ? "Tu ID de Telegram es: " + telegramUserId + "\nConfigurá ADMIN_TELEGRAM_IDS con ese número en las variables privadas del servidor."
+    : miniAppUrl
+      ? "¡Bienvenido a Imperio Galáctico, comandante! Abrí tu centro de mando desde el botón."
+      : "¡Bienvenido a Imperio Galáctico! El bot está conectado, pero la Mini App todavía no fue configurada.";
 
-  const replyMarkup = miniAppUrl && /^https:\/\//i.test(miniAppUrl)
+  const replyMarkup = !isMyIdRequest && miniAppUrl && /^https:\/\//i.test(miniAppUrl)
     ? { inline_keyboard: [[{ text: "🚀 Abrir Imperio Galáctico", web_app: { url: miniAppUrl } }]] }
     : undefined;
 
