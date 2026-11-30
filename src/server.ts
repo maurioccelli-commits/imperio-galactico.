@@ -147,7 +147,9 @@ async function loadHyperlanes(){
   if((data.ownedSystems||[]).some(s=>s.id===oldFrom))from.value=oldFrom;if((data.discoveredSystems||[]).some(s=>s.id===oldTo))to.value=oldTo;
   const routeCards=(data.routes||[]).map(r=>'<article class="job-card"><b>🌀 '+esc(r.fromSystem.name)+' ↔ '+esc(r.toSystem.name)+'</b><small> Distancia original: '+Number(r.distance).toFixed(1)+' · Atajo imperial activo</small></article>');
  const pathCards=(data.networkPaths||[]).map(p=>'<article class="job-card"><b>🧭 '+esc(p.fromName)+' → '+esc(p.toName)+'</b><small>Trayecto: '+p.systems.map(esc).join(' → ')+'</small><small>Distancia hiperespacial: '+Number(p.distance).toFixed(2)+' · '+p.segments+' tramo(s)</small></article>');
- list.innerHTML=routeCards.concat(pathCards).join("")||'<div class="empty">Todavía no estableciste rutas hiperespaciales. Al conectar sistemas aparecerán aquí los trayectos encadenados disponibles.</div>';
+ const planetCards=(data.discoveredPlanets||[]).map(p=>'<article class="job-card"><b>🪐 '+esc(p.name)+'</b><small>'+esc(p.sectorName)+' · Sistema '+esc(p.systemName)+' · '+esc(p.planetType||"Mundo")+(p.orbit?' · Órbita '+esc(p.orbit):"")+(p.habitability!=null?' · Habitabilidad '+p.habitability+'%':"")+'</small></article>');
+ const planetSection=planetCards.length?'<h3 style="margin:14px 0 8px">Planetas explorados</h3>'+planetCards.join(""):"";
+ list.innerHTML=routeCards.concat(pathCards).join("")+planetSection||'<div class="empty">Todavía no estableciste rutas hiperespaciales. Al conectar sistemas aparecerán aquí los trayectos encadenados disponibles.</div>';
   status.textContent=(data.ownedSystems||[]).length+' sistemas con mundos propios · '+(data.discoveredSystems||[]).length+' sistemas descubiertos.';
   document.getElementById("build-hyperlane").disabled=!(data.ownedSystems||[]).length||!(data.discoveredSystems||[]).length;
  }catch(e){status.textContent=e.message}
