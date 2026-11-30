@@ -217,3 +217,54 @@ test("only player fleet transfers and returns are added to destination inventori
   assert.equal(shouldTransferFleetOnArrival("intercept"), false);
   assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
+
+import { resolvePirateRaid } from "../dist/pirate-raid.js";
+
+test("pirate raids only loot after victory and respect surviving cargo capacity", () => {
+  const resources = {
+    iron: 1000n, titanium: 500n, uranium: 300n, crystal: 200n,
+    fuel: 400n, food: 600n, credits: 900n, energy: 100n
+  };
+  const result = resolvePirateRaid(
+    { fighter: 3, corvette: 1 },
+    {},
+    shipCatalog,
+    resources,
+    100
+  );
+  assert.equal(result.battle.attackerWon, true);
+  assert.equal(result.loot.iron, 100n);
+  assert.equal(result.cargoUsed, 100n);
+  assert.equal(Object.values(result.loot).reduce((sum, value) => sum + value, 0n), 100n);
+});
+
+test("pirate raids take no resources after defeat", () => {
+  const result = resolvePirateRaid(
+    { fighter: 1 },
+    { cruiser: 5 },
+    shipCatalog,
+    {
+      iron: 1000n, titanium: 1000n, uranium: 1000n, crystal: 1000n,
+      fuel: 1000n, food: 1000n, credits: 1000n, energy: 1000n
+    },
+    5000
+  );
+  assert.equal(result.battle.attackerWon, false);
+  assert.equal(result.cargoUsed, 0n);
+  assert.equal(Object.values(result.loot).every(value => value === 0n), true);
+});
+
+test("pirate loot is zero when cargo capacity or resources are unavailable", () => {
+  const result = resolvePirateRaid(
+    { fighter: 3 },
+    {},
+    shipCatalog,
+    {
+      iron: 0n, titanium: 0n, uranium: 0n, crystal: 0n,
+      fuel: 0n, food: 0n, credits: 0n, energy: 0n
+    },
+    -20
+  );
+  assert.equal(result.cargoUsed, 0n);
+  assert.equal(Object.values(result.loot).every(value => value === 0n), true);
+});
