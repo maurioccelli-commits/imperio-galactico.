@@ -747,7 +747,26 @@ async function settleFleetMovements(playerId: string) {
     const targetAvailable=canFoundColony(target,ownedPlanetCount,colonyLimit);
     const arrival=resolveColonizationArrival(fleet,targetAvailable);
     if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
-    for(const [type,qty] of Object.entries(arrival.escortsToReturn))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+    const escorts=Object.fromEntries(Object.entries(arrival.escortsToReturn).filter(([,qty])=>Number(qty)>0));
+    if(Object.keys(escorts).length){
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
+     ]);
+     if(home?.system&&meeting?.system){
+      const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
+      const speeds=Object.keys(escorts).map(type=>shipCatalog[type]?.speed||60);
+      const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+      await tx.fleetMovement.create({data:{
+       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",fleet:escorts,
+       routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
+       travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+      }});
+     }else if(home){
+      // Respaldo para mundos sin sistema asignado: no perder las escoltas.
+      for(const [type,qty] of Object.entries(escorts))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},create:{playerId,planetId:home.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+     }
+    }
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    } else if(current.missionType==="pirate_raid"){
     const defenderPlayerId=target.mainOwnerId||target.ownerId;
