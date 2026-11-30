@@ -255,3 +255,43 @@ test("admin editor ensures an expedition target planet belongs to its selected t
     targetSystemId: "system-b", targetPlanetId: "target"
   });
 });
+
+
+test("admin editor accepts return movements that depart from a planet no longer owned by the fleet player", async () => {
+  const client = {
+    planet: {
+      findUnique: async ({ where }) => {
+        if (where.id === "former-enemy-origin") return { id: "former-enemy-origin" };
+        if (where.id === "owned-capital") return { ownerId: null, mainOwnerId: "player-a" };
+        return null;
+      }
+    }
+  };
+  await validateAdminOwnershipConsistency(client, "FleetMovement", {
+    playerId: "player-a",
+    originPlanetId: "former-enemy-origin",
+    targetPlanetId: "owned-capital",
+    missionType: "return"
+  });
+});
+
+test("admin editor rejects return movements whose safe destination belongs to another player", async () => {
+  const client = {
+    planet: {
+      findUnique: async ({ where }) => {
+        if (where.id === "former-enemy-origin") return { id: "former-enemy-origin" };
+        if (where.id === "enemy-destination") return { ownerId: "player-b", mainOwnerId: null };
+        return null;
+      }
+    }
+  };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "FleetMovement", {
+      playerId: "player-a",
+      originPlanetId: "former-enemy-origin",
+      targetPlanetId: "enemy-destination",
+      missionType: "return"
+    }),
+    /destino del regreso debe pertenecer/
+  );
+});
