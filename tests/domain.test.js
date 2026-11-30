@@ -159,7 +159,7 @@ test("fleet combat treats unknown ship types as zero-power units", () => {
   assert.deepEqual(result.defender.survivors, { unknown: 2 });
 });
 
-import { colonizationFuelCost, resolveColonizationArrival } from "../dist/colonization.js";
+import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "../dist/colonization.js";
 
 test("successful colonization consumes colonizers and returns escorts", () => {
   const result = resolveColonizationArrival({ colonizer: 2, fighter: 3, corvette: 1 }, true);
@@ -411,4 +411,18 @@ test("new season standings start at zero without crediting existing empire value
   const currentEmpireScore = 8750n;
   const baselineAtFirstRegistration = currentEmpireScore;
   assert.equal(seasonProgressScore(currentEmpireScore, baselineAtFirstRegistration), 0n);
+});
+
+
+test("colony capacity is rechecked at arrival and never exceeds the current limit", () => {
+  const neutral = { ownerId: null, mainOwnerId: null, habitability: 50 };
+  assert.equal(canFoundColony(neutral, 2, 3), true);
+  assert.equal(canFoundColony(neutral, 3, 3), false);
+  assert.equal(canFoundColony(neutral, 3, 4), true);
+});
+
+test("colony arrival rejects occupied, dual-owned, and uninhabitable targets", () => {
+  assert.equal(canFoundColony({ ownerId: "player-a", mainOwnerId: null, habitability: 50 }, 1, 3), false);
+  assert.equal(canFoundColony({ ownerId: null, mainOwnerId: "player-a", habitability: 50 }, 1, 3), false);
+  assert.equal(canFoundColony({ ownerId: null, mainOwnerId: null, habitability: 0 }, 1, 3), false);
 });
