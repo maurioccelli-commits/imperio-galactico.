@@ -14,7 +14,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -844,7 +844,8 @@ async function settleFleetMovements(playerId: string) {
       tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]},include:{system:true}}),
       tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}})
      ]);
-     const safeHome=origin||capital;
+     const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+     if(!safeHome)return; // Conservar el movimiento y las naves hasta disponer de un destino propio.
      const survivingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
      if(safeHome){
       if(target.system&&safeHome.system&&Object.keys(survivingFleet).length){
