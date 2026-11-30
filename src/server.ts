@@ -11,7 +11,7 @@ import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
-import { resolveColonizationArrival } from "./colonization.js";
+import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -1023,7 +1023,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    const {distance,systems,legDistances}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx)
    const total=Object.values(fleet).reduce((a,b)=>a+b,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
-   const fuel=BigInt(Math.ceil(distance*total*2));
+   const fuel=colonizationFuelCost(distance,fleet);
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
    for(const [type,qty] of Object.entries(fleet))await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
