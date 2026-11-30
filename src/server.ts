@@ -331,7 +331,7 @@ function applyCompactPanels(){
  const selectors=['#view-home > section.panel','#view-buildings > section.panel','#view-fleet > section.panel','#view-registry > section.panel','#view-events > section.panel','#view-galaxy .map-detail > section.panel'];
  selectors.forEach(selector=>document.querySelectorAll(selector).forEach(panel=>{
   if(panel.dataset.compact==='1')return;
-  const heading=panel.querySelector('.map-subhead h3, h3');
+  const heading=panel.querySelector('.map-subhead h3, h3')||panel.previousElementSibling?.querySelector('h3');
   const title=(heading?.textContent||'Detalles del imperio').trim();
   const count=panel.querySelectorAll('.job-card,.ship-card,.building,.planet-card,.world-card').length;
   const shouldOpen=!!(panel.querySelector('#owned-worlds')||panel.querySelector('#ship-grid'));
