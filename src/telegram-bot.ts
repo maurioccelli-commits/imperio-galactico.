@@ -4,7 +4,8 @@ import { Router, type Request, type Response } from "express";
 type TelegramUpdate = {
   message?: {
     text?: string;
-    chat?: { id?: number };
+    chat?: { id?: number; type?: string };
+    from?: { id?: number };
   };
 };
 
