@@ -20,3 +20,5 @@ jobs:
           npm audit --json > audit.json || true
           node --input-type=commonjs -e 'const a=require("./audit.json"); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, advisories:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{name:x.name,title:x.title,url:x.url,range:x.range})}))},null,2))'
           npm ls --depth=0
+      - name: Run project build and tests with safe dependency overrides
+        run: npm test
