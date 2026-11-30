@@ -259,6 +259,7 @@ model FleetMovement {
   targetPlanetId String
   missionType    String
   fleet          Json
+  routeSystems   Json?
   distance       Float
   travelSeconds  Int
   departedAt     DateTime @default(now())
