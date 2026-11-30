@@ -115,7 +115,6 @@ test("admin snapshots recursively redact private keys, seed phrases, session dat
   });
   assert.deepEqual(safe, {
     commanderName: "Comandante",
-    credentials: {},
     nested: [{ visible: "ok" }]
   });
 });
