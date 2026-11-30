@@ -54,3 +54,13 @@ export function resolvePirateRaid(
   const cargoUsed = pirateLootResources.reduce((sum, key) => sum + loot[key], 0n);
   return { battle, loot, cargoUsed };
 }
+
+export function isPirateRaidCooldownActive(
+  lastRaidAt: Date | null,
+  now: Date,
+  cooldownSeconds = 6 * 60 * 60
+): boolean {
+  if (!lastRaidAt) return false;
+  const elapsed = now.getTime() - lastRaidAt.getTime();
+  return elapsed >= 0 && elapsed < Math.max(0, cooldownSeconds) * 1000;
+}
