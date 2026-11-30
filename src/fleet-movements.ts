@@ -41,3 +41,12 @@ export function selectSafeFleetReturnPlanet<T extends { ownerId?: string | null;
   if (belongsToPlayer(capital)) return capital!;
   return null;
 }
+
+
+export function isInterceptEligible(
+  targetStatus: string,
+  targetArrivesAt: Date,
+  interceptArrivesAt: Date
+): boolean {
+  return targetStatus === "outbound" && targetArrivesAt.getTime() > interceptArrivesAt.getTime();
+}
