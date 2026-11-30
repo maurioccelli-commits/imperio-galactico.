@@ -627,7 +627,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
  if(!parsed.success)return res.status(400).json({error:"Expedición inválida."});
  try{
   const now=new Date();
-  const mission=await prisma.$transaction(async tx=>{
+  const mission=await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    const origin=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}});
    if(!origin)throw new Error("PLANET_FORBIDDEN");
    if(!origin.system)throw new Error("ORIGIN_UNMAPPED");
@@ -650,7 +650,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuelCost}}});
    return tx.fleetMission.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetSystemId:target.system.id,targetPlanetId:target.id,shipType:"scout",quantity:parsed.data.quantity,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize(mission));
  }catch(error){
   const code=error instanceof Error?error.message:"";
@@ -1077,7 +1077,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
  if(!parsed.success)return res.status(400).json({error:"Movimiento de flota inválido."});
  const def=shipCatalog[parsed.data.shipType];if(!def)return res.status(400).json({error:"Tipo de nave desconocido."});
  try{
-  const movement=await prisma.$transaction(async tx=>{
+  const movement=await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    const [origin,target,ships]=await Promise.all([
     tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
     tx.planet.findFirst({where:{id:parsed.data.targetPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
@@ -1094,7 +1094,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
    return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"transfer",fleet:{[parsed.data.shipType]:parsed.data.quantity},routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize(movement));
  }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen y el destino deben ser planetas propios.",SAME_PLANET:"Elegí un planeta de destino distinto.",SYSTEM_MISSING:"Ambos planetas deben estar ubicados en el mapa.",SHIPS_REQUIRED:"No tenés suficientes naves de ese tipo en el origen.",FUEL_REQUIRED:"No hay combustible suficiente para el viaje."};return res.status(400).json({error:messages[code]??"No se pudo iniciar el movimiento."});}
 });
@@ -1104,7 +1104,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
  const parsed=z.object({originPlanetId:z.string().min(1),targetPlanetId:z.string().min(1),colonizers:z.number().int().min(1).max(20),escorts:z.object({fighter:z.number().int().min(0).max(100).default(0),corvette:z.number().int().min(0).max(100).default(0),frigate:z.number().int().min(0).max(100).default(0),cruiser:z.number().int().min(0).max(100).default(0)}).default({fighter:0,corvette:0,frigate:0,cruiser:0})}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:"Orden de colonización inválida."});
  try{
-  const movement=await prisma.$transaction(async tx=>{
+  const movement=await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    const [origin,target,colonizer,discovery,progress,count]=await Promise.all([
     tx.planet.findFirst({where:{id:parsed.data.originPlanetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{system:true}}),
     tx.planet.findUnique({where:{id:parsed.data.targetPlanetId},include:{system:true}}),
@@ -1130,7 +1130,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    for(const [type,qty] of Object.entries(fleet))await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
    return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"colonize",fleet,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize(movement));
  }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen debe ser un planeta propio con sistema asignado.",TARGET_MISSING:"No se encontró el mundo objetivo.",TARGET_UNAVAILABLE:"El mundo ya está ocupado o no admite colonias.",NOT_DISCOVERED:"Primero tenés que descubrir el sistema con una expedición.",COLONY_LIMIT:"Alcanzaste el límite de colonias. Investigá Colonización avanzada.",COLONIZERS_REQUIRED:"No tenés suficientes naves colonizadoras.",ESCORTS_REQUIRED:"No tenés suficientes naves para la escolta elegida.",FUEL_REQUIRED:"No hay combustible suficiente para el convoy."};return res.status(400).json({error:messages[code]??"No se pudo iniciar la colonización."});}
 });
