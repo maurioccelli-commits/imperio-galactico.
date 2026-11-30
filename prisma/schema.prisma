@@ -315,6 +315,8 @@ model AdminActionChallenge {
   actionHash      String
   payload         Json
   expiresAt       DateTime
+  secondFactorCodeHash String?
+  secondFactorExpiresAt DateTime?
   usedAt          DateTime?
   createdAt       DateTime @default(now())
   @@index([adminTelegramId, expiresAt])
