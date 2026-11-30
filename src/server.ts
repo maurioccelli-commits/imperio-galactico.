@@ -652,10 +652,10 @@ async function settleFleetMovements(playerId: string) {
       for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
       return;
      }
-     const {distance}=await calculateHyperlaneDistance(returnPlayerId,home.system,meeting.system,tx);
+     const {distance,systems}=await calculateHyperlaneDistance(returnPlayerId,home.system,meeting.system,tx)
      const speed=Math.min(...Object.keys(alive).map(type=>shipCatalog[type]?.speed||60));
      const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
-     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,routeSystems:systems,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
     };
     if(!defender){
      await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
@@ -803,7 +803,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
    if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
    if(!origin?.system)throw new Error("ORIGIN_INVALID");
    for(const [type,qty] of selected)if((ships.find(s=>s.shipType===type)?.quantity??0)<qty)throw new Error("SHIPS_REQUIRED");
-   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,contact.targetPlanet.system,tx);
+   const {distance,systems}=await calculateHyperlaneDistance(req.playerId!,origin.system,contact.targetPlanet.system,tx)
    const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
    const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
@@ -813,7 +813,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
    for(const [type,qty] of selected)await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
-   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:contact.targetPlanet.id,missionType:"intercept",fleet:{...parsed.data.fleet,_targetMovementId:contact.id},distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:contact.targetPlanet.id,missionType:"intercept",fleet:{...parsed.data.fleet,_targetMovementId:contact.id},routeSystems:systems,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
   },{isolationLevel:"Serializable",timeout:15000});
   return res.status(201).json(serialize(movement));
  }catch(error){
@@ -910,7 +910,7 @@ app.post("/api/galaxy/routes",async(req:AuthenticatedRequest,res)=>{
 app.get("/api/galaxy/movements",async(req:AuthenticatedRequest,res)=>{
  if(!req.playerId)return res.status(401).json({error:"Sesión no válida."});
  await settleFleetMovements(req.playerId);
- const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true}},targetPlanet:{select:{id:true,name:true}},},orderBy:{arrivesAt:"asc"},take:40});
+ const movements=await prisma.fleetMovement.findMany({where:{playerId:req.playerId,status:"outbound"},include:{originPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}},targetPlanet:{select:{id:true,name:true,system:{select:{id:true,name:true}}}}},orderBy:{arrivesAt:"asc"},take:40});
  res.json(serialize({movements}));
 });
 
@@ -930,13 +930,13 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
    if(origin.id===target.id)throw new Error("SAME_PLANET");
    if(!origin.system||!target.system)throw new Error("SYSTEM_MISSING");
    if(!ships||ships.quantity<parsed.data.quantity)throw new Error("SHIPS_REQUIRED");
-   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
+   const {distance,systems}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx)
    const travelSeconds=Math.max(60,Math.ceil(distance/def.speed*3600));
    const fuel=BigInt(Math.ceil(distance*parsed.data.quantity*1.5));
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
-   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"transfer",fleet:{[parsed.data.shipType]:parsed.data.quantity},distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"transfer",fleet:{[parsed.data.shipType]:parsed.data.quantity},routeSystems:systems,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
   },{isolationLevel:"Serializable",timeout:15000});
   return res.status(201).json(serialize(movement));
  }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen y el destino deben ser planetas propios.",SAME_PLANET:"Elegí un planeta de destino distinto.",SYSTEM_MISSING:"Ambos planetas deben estar ubicados en el mapa.",SHIPS_REQUIRED:"No tenés suficientes naves de ese tipo en el origen.",FUEL_REQUIRED:"No hay combustible suficiente para el viaje."};return res.status(400).json({error:messages[code]??"No se pudo iniciar el movimiento."});}
@@ -966,14 +966,14 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    for(const [type,qty] of Object.entries(parsed.data.escorts))if(qty>0)fleet[type]=qty;
    for(const [type,qty] of Object.entries(fleet)){const available=await tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}}});if(!available||available.quantity<qty)throw new Error("ESCORTS_REQUIRED");}
    const speed=Math.min(...Object.keys(fleet).map(type=>shipCatalog[type].speed));
-   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
+   const {distance,systems}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx)
    const total=Object.values(fleet).reduce((a,b)=>a+b,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
    const fuel=BigInt(Math.ceil(distance*total*2));
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
    for(const [type,qty] of Object.entries(fleet))await tx.ship.update({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}},data:{quantity:{decrement:qty}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
-   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"colonize",fleet,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+   return tx.fleetMovement.create({data:{playerId:req.playerId!,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"colonize",fleet,routeSystems:systems,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
   },{isolationLevel:"Serializable",timeout:15000});
   return res.status(201).json(serialize(movement));
  }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen debe ser un planeta propio con sistema asignado.",TARGET_MISSING:"No se encontró el mundo objetivo.",TARGET_UNAVAILABLE:"El mundo ya está ocupado o no admite colonias.",NOT_DISCOVERED:"Primero tenés que descubrir el sistema con una expedición.",COLONY_LIMIT:"Alcanzaste el límite de colonias. Investigá Colonización avanzada.",COLONIZERS_REQUIRED:"No tenés suficientes naves colonizadoras.",ESCORTS_REQUIRED:"No tenés suficientes naves para la escolta elegida.",FUEL_REQUIRED:"No hay combustible suficiente para el convoy."};return res.status(400).json({error:messages[code]??"No se pudo iniciar la colonización."});}
