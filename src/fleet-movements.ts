@@ -15,3 +15,17 @@ export function isFleetMovementDue(status: string, arrivesAt: Date, now: Date): 
 export function fleetMovementFuelCost(distance: number, quantity: number): bigint {
   return BigInt(Math.ceil(distance * quantity * 1.5));
 }
+
+
+export async function retrySerializableTransaction<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const code = error && typeof error === "object" && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+      if (code !== "P2034" || attempt >= maxAttempts) throw error;
+    }
+  }
+}
