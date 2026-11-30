@@ -533,7 +533,7 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
 async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number},db:any=prisma):Promise<{distance:number;systems:string[];legDistances:number[]}>{
  const direct=Math.max(1,Math.hypot(fromSystem.x-toSystem.x,fromSystem.y-toSystem.y));
  if(fromSystem.id===toSystem.id)return {distance:0,systems:[fromSystem.id],legDistances:[]};
- const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true;x:true;y:true}},toSystem:{select:{id:true;x:true;y:true}}}});
+ const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true,x:true,y:true}},toSystem:{select:{id:true,x:true,y:true}}}});
  const graph=new Map<string,Array<{to:string;cost:number}>>();
  const edgeCosts=new Map<string,number>();
  for(const route of routes){
