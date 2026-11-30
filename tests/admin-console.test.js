@@ -307,6 +307,7 @@ test("admin editor rejects negative economic balances and invalid ship quantitie
 });
 
 test("admin editor accepts legitimate nonnegative resources and fleet metadata", () => {
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { distance: 12.5, travelSeconds: 900, fleet: { fighter: 2 } }));
   assert.doesNotThrow(() => validateAdminDomainValues("Planet", { iron: 0n, credits: 100n, population: 0 }));
   assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }));
   assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 3, _targetMovementId: "movement-1" } }));
