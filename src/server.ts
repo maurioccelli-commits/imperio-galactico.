@@ -807,7 +807,7 @@ async function settleFleetMovements(playerId: string) {
       const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
       await tx.fleetMovement.create({data:{
-       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",
+       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"pirate_return",
        fleet:alive,routeSystems:route.systems,routeLegDistances:route.legDistances,
        distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
       }});
@@ -859,6 +859,38 @@ async function settleFleetMovements(playerId: string) {
     }});
     await returnPirateFleet(raid.battle.attacker.survivors);
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+   } else if(current.missionType==="pirate_return"){
+    // Las bases piratas ocupan mundos neutrales: no deben pasar por la
+    // validación de propiedad reservada a las flotas de jugadores.
+    const pirate=await tx.player.findUnique({where:{id:playerId},select:{commanderName:true}});
+    if(pirate?.commanderName!=="Corsarios del Vacío")return;
+    if(target.ownerId||target.mainOwnerId){
+     // Si alguien colonizó la guarida durante el regreso, buscar otro mundo neutral.
+     const fallback=await tx.planet.findFirst({
+      where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},
+      include:{system:true},orderBy:{createdAt:"asc"}
+     });
+     if(!fallback?.system||!target.system)return; // Conservar la flota hasta tener una base neutral.
+     const route=await calculateHyperlaneDistance(playerId,target.system,fallback.system,tx);
+     const returningFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     const speeds=Object.keys(returningFleet).map(type=>shipCatalog[type]?.speed||60);
+     const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+     await tx.fleetMovement.create({data:{
+      playerId,originPlanetId:target.id,targetPlanetId:fallback.id,missionType:"pirate_return",
+      fleet:returningFleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+      distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+     }});
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+     return;
+    }
+    for(const [type,qty] of Object.entries(fleet)){
+     if(type.startsWith("_")||qty<=0)continue;
+     await tx.ship.upsert({
+      where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},
+      create:{playerId,planetId:target.id,shipType:type,quantity:qty},
+      update:{quantity:{increment:qty}}
+     });
+    }
    } else if(shouldTransferFleetOnArrival(current.missionType)){
     const targetStillOwned=target.ownerId===playerId||target.mainOwnerId===playerId;
     if(!targetStillOwned){
@@ -930,7 +962,7 @@ async function ensurePirateFleetContact(playerId:string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))`;
   const active=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
   if(active)return;
-  const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
+  const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:{in:["return","pirate_return"]},status:"outbound"}});
   if(returning)return;
   const lastRaid=await tx.fleetMovement.findFirst({
    where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:{in:["completed","failed"]}},
