@@ -17,6 +17,10 @@ type EmpireScoreInput = {
   researchProgress: { level: number }[];
 };
 
+export function seasonProgressScore(currentScore: bigint, baselineScore: bigint): bigint {
+  return currentScore > baselineScore ? currentScore - baselineScore : 0n;
+}
+
 function empireScore(player: EmpireScoreInput): bigint {
   const planets = new Map<string, { buildings: { level: number }[] }>();
   if (player.mainPlanet) planets.set(player.mainPlanet.id, player.mainPlanet);
@@ -133,10 +137,12 @@ export async function getSeasonOverview(prisma: PrismaClient, playerId: string) 
       const currentScore = empireScore(player);
       const standing = await tx.seasonStanding.upsert({
         where: { seasonId_playerId: { seasonId: season.id, playerId: player.id } },
-        create: { seasonId: season.id, playerId: player.id, baselineScore: 0n, score: currentScore },
-        update: { score: currentScore }
+        // If a record is missing (for example after an interrupted season seed), establish
+        // the baseline now instead of crediting the empire's entire pre-existing value.
+        create: { seasonId: season.id, playerId: player.id, baselineScore: currentScore, score: 0n },
+        update: {}
       });
-      const progress = currentScore > standing.baselineScore ? currentScore - standing.baselineScore : 0n;
+      const progress = seasonProgressScore(currentScore, standing.baselineScore);
       if (progress !== standing.score) {
         await tx.seasonStanding.update({ where: { id: standing.id }, data: { score: progress } });
       }
