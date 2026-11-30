@@ -30,6 +30,19 @@ export function pirateProgressScore(snapshot: PirateProgressSnapshot, stats: Com
   return Math.round(militaryPower + worldProgress + researchProgress);
 }
 
+/** Sums ship inventories across all owned worlds without overwriting duplicate types. */
+export function aggregatePirateShipCounts(
+  ships: Array<{ shipType: string; quantity: number }>
+): FleetComposition {
+  const totals: FleetComposition = {};
+  for (const ship of ships) {
+    const quantity = Math.max(0, Number(ship.quantity) || 0);
+    if (!quantity) continue;
+    totals[ship.shipType] = (totals[ship.shipType] || 0) + quantity;
+  }
+  return totals;
+}
+
 /** Creates a bounded pirate fleet whose combat power grows smoothly with the empire. */
 export function buildPirateFleet(progressScore: number, stats: CombatShipStats): PirateDifficulty {
   const targetPower = Math.min(5000, Math.max(110, Math.round(100 + Math.max(0, progressScore) * 0.58)));
