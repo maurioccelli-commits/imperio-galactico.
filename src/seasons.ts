@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { retrySerializableTransaction } from "./fleet-movements.js";
 
 const SEASON_LENGTH_DAYS = 90;
@@ -10,6 +10,8 @@ const eventTemplates = [
   { code: "sector-convergence", day: 45, duration: 4, title: "Convergencia de sectores", description: "Anomalías gravitacionales acercan temporalmente rutas y regiones antes aisladas. Se abre un nuevo capítulo en los mapas galácticos." },
   { code: "ancient-awakening", day: 70, duration: 7, title: "El despertar de los antiguos", description: "Estructuras olvidadas emiten pulsos de energía. El acontecimiento queda registrado como uno de los hitos de la temporada." }
 ] as const;
+
+type SeasonDatabase = PrismaClient | Prisma.TransactionClient;
 
 type EmpireScoreInput = {
   mainPlanet: { id: string; buildings: { level: number }[] } | null;
@@ -33,7 +35,7 @@ function empireScore(player: EmpireScoreInput): bigint {
   return BigInt(planets.size * 500 + buildingLevels * 100 + researchLevels * 250);
 }
 
-async function seedSeasonRecords(prisma: PrismaClient, seasonId: string, startsAt: Date) {
+async function seedSeasonRecords(prisma: SeasonDatabase, seasonId: string, startsAt: Date) {
   const players = await prisma.player.findMany({
     include: {
       mainPlanet: { include: { buildings: { select: { level: true } } } },
@@ -65,59 +67,50 @@ async function seedSeasonRecords(prisma: PrismaClient, seasonId: string, startsA
 
 export async function ensureActiveSeason(prisma: PrismaClient) {
   const now = new Date();
-  let season = await prisma.season.findFirst({ where: { status: "active" }, orderBy: { number: "desc" } });
-  if (season && season.endsAt <= now) {
-    await prisma.season.update({ where: { id: season.id }, data: { status: "completed" } });
-    season = null;
-  }
-  if (!season) {
-    const latest = await prisma.season.findFirst({ orderBy: { number: "desc" } });
-    const number = (latest?.number ?? 0) + 1;
-    const startsAt = now;
-    const endsAt = new Date(startsAt.getTime() + SEASON_LENGTH_DAYS * DAY);
-    try {
-      season = await prisma.season.create({
-        data: { number, name: `Temporada ${number}`, startsAt, endsAt, status: "active" }
+  try {
+    return await retrySerializableTransaction(() => prisma.$transaction(async tx => {
+      let season = await tx.season.findFirst({
+        where: { status: "active" },
+        orderBy: { number: "desc" }
       });
-      await seedSeasonRecords(prisma, season.id, startsAt);
-    } catch (error) {
-      // Another application instance may have created the same season concurrently.
-      season = await prisma.season.findFirst({ where: { status: "active" }, orderBy: { number: "desc" } });
-      if (!season) throw error;
-    }
-  } else {
-    // Backfill any players created after the season began without crediting their pre-season progress.
-    const players = await prisma.player.findMany({
-      include: {
-        mainPlanet: { include: { buildings: { select: { level: true } } } },
-        ownedPlanets: { include: { buildings: { select: { level: true } } } },
-        researchProgress: { select: { level: true } }
-      }
-    });
-    for (const player of players) {
-      await prisma.seasonStanding.upsert({
-        where: { seasonId_playerId: { seasonId: season.id, playerId: player.id } },
-        create: { seasonId: season.id, playerId: player.id, baselineScore: empireScore(player), score: 0n },
-        update: {}
-      });
-    }
-    await seedSeasonEventsOnly(prisma, season.id, season.startsAt);
-  }
-  return season;
-}
 
-async function seedSeasonEventsOnly(prisma: PrismaClient, seasonId: string, startsAt: Date) {
-  for (const event of eventTemplates) {
-    const starts = new Date(startsAt.getTime() + event.day * DAY);
-    const ends = new Date(starts.getTime() + event.duration * DAY);
-    await prisma.galacticEvent.upsert({
-      where: { seasonId_code: { seasonId, code: event.code } },
-      create: {
-        seasonId, code: event.code, title: event.title, description: event.description,
-        startsAt: starts, endsAt: ends, status: "scheduled"
-      },
-      update: {}
-    });
+      if (season && season.endsAt <= now) {
+        await tx.season.update({ where: { id: season.id }, data: { status: "completed" } });
+        season = null;
+      }
+
+      if (!season) {
+        const latest = await tx.season.findFirst({ orderBy: { number: "desc" } });
+        const number = (latest?.number ?? 0) + 1;
+        const startsAt = now;
+        const endsAt = new Date(startsAt.getTime() + SEASON_LENGTH_DAYS * DAY);
+        season = await tx.season.create({
+          data: { number, name: `Temporada ${number}`, startsAt, endsAt, status: "active" }
+        });
+      }
+
+      // Season creation, commander baselines and event templates commit atomically.
+      // Running the idempotent upserts on every call also repairs an older partial seed.
+      await seedSeasonRecords(tx, season.id, season.startsAt);
+      return season;
+    }, { isolationLevel: "Serializable", timeout: 15000 }));
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+    if (code !== "P2002") throw error;
+
+    // A concurrent instance may have won the unique season-number insert.
+    // Its transaction includes the seed, but repeat the upserts to repair legacy partial data.
+    return retrySerializableTransaction(() => prisma.$transaction(async tx => {
+      const season = await tx.season.findFirst({
+        where: { status: "active" },
+        orderBy: { number: "desc" }
+      });
+      if (!season) throw error;
+      await seedSeasonRecords(tx, season.id, season.startsAt);
+      return season;
+    }, { isolationLevel: "Serializable", timeout: 15000 }));
   }
 }
 
