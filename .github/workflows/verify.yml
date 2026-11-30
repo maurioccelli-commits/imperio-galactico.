@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - integracion-telegram
+      - dev-admin-hardening
   pull_request:
     branches:
       - integracion-telegram
+      - dev-admin-hardening
   workflow_dispatch:
 
 jobs:

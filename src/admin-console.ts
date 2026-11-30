@@ -196,7 +196,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         afterData: after === null ? Prisma.DbNull : adminSafe(after)
       }
     });
-    return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
+    return { operation: payload.operation, model: model.name, recordId, record: after ? adminSafe(after) : null };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
 }
 
@@ -374,6 +374,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "CONFIRMATION_INVALID") return res.status(409).json({ error: "La confirmación venció, ya fue usada o no corresponde a esta cuenta." });
     if (message === "CONFIRMATION_PHRASE") return res.status(400).json({ error: "La frase de confirmación no coincide." });
     if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") return res.status(409).json({ error: "La confirmación fue procesada en paralelo o el registro cambió. Prepará una nueva confirmación." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
   }
