@@ -10,6 +10,7 @@ import { researchDefinitions, researchCost, researchDuration, settleResearch } f
 import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
+import { resolveFleetBattle } from "./fleet-combat.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -682,18 +683,9 @@ async function settleFleetMovements(playerId: string) {
      return;
     }
     const defenderFleet=(defender.fleet||{}) as Record<string,number>;
-    const power=(ships:Record<string,number>,field:"attack"|"defense")=>Object.entries(ships).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.[field]||0)*Number(qty),0);
-    const attackPower=power(attackingFleet,"attack"),defensePower=power(defenderFleet,"defense");
-    const totalPower=Math.max(1,attackPower+defensePower);
-    const attackerLossRatio=Math.min(.85,defensePower/totalPower*1.2);
-    const defenderLossRatio=Math.min(.95,attackPower/totalPower*1.2);
-    const losses=(ships:Record<string,number>,ratio:number)=>{
-     const lost:Record<string,number>={},survivors:Record<string,number>={};
-     for(const [type,qtyRaw] of Object.entries(ships)){const qty=Math.max(0,Number(qtyRaw)||0),count=Math.min(qty,Math.round(qty*ratio));if(count)lost[type]=count;if(qty-count)survivors[type]=qty-count}
-     return {lost,survivors};
-    };
-    const a=losses(attackingFleet,attackerLossRatio),d=losses(defenderFleet,defenderLossRatio);
-    const attackerWon=attackPower>defensePower;
+    const battle=resolveFleetBattle(attackingFleet,defenderFleet,shipCatalog);
+    const {attackPower,defensePower,attackerWon}=battle;
+    const a=battle.attacker,d=battle.defender;
     await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,a.survivors);
     if(attackerWon){
      await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
