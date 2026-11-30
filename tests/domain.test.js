@@ -158,3 +158,24 @@ test("fleet combat treats unknown ship types as zero-power units", () => {
   assert.deepEqual(result.attacker.survivors, { unknown: 3 });
   assert.deepEqual(result.defender.survivors, { unknown: 2 });
 });
+
+import { resolveColonizationArrival } from "../dist/colonization.js";
+
+test("successful colonization consumes colonizers and returns escorts", () => {
+  const result = resolveColonizationArrival({ colonizer: 2, fighter: 3, corvette: 1 }, true);
+  assert.equal(result.success, true);
+  assert.equal(result.colonizersConsumed, 2);
+  assert.deepEqual(result.escortsToReturn, { fighter: 3, corvette: 1 });
+});
+
+test("failed colonization loses colonizers but returns surviving escorts", () => {
+  const result = resolveColonizationArrival({ colonizer: 2, fighter: 3 }, false);
+  assert.equal(result.success, false);
+  assert.equal(result.colonizersConsumed, 2);
+  assert.deepEqual(result.escortsToReturn, { fighter: 3 });
+});
+
+test("colonization arrival ignores empty and non-positive escort entries", () => {
+  const result = resolveColonizationArrival({ colonizer: 1, fighter: 0, corvette: -2 }, true);
+  assert.deepEqual(result.escortsToReturn, {});
+});
