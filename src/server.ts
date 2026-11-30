@@ -738,6 +738,7 @@ async function ensurePirateFleetContact(playerId:string) {
  const commanderName="Corsarios del Vacío";
  let pirate=await prisma.player.findFirst({where:{commanderName}});
  if(!pirate)pirate=await prisma.player.create({data:{commanderName}});
+ await settleFleetMovements(pirate.id);
  const target=await prisma.planet.findFirst({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}],systemId:{not:null}},include:{system:true},orderBy:{isMainPlanet:"desc"}});
  if(!target?.system)return;
  await prisma.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:target.id}},create:{playerId,planetId:target.id},update:{}});
