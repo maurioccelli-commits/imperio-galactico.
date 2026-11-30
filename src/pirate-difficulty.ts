@@ -35,14 +35,16 @@ export function buildPirateFleet(progressScore: number, stats: CombatShipStats):
   const targetPower = Math.min(5000, Math.max(110, Math.round(100 + Math.max(0, progressScore) * 0.58)));
   const fleet: FleetComposition = {};
   const tiers = [
-    { type: "cruiser", limit: 2 },
-    { type: "frigate", limit: 4 },
-    { type: "corvette", limit: 6 },
-    { type: "fighter", limit: 8 }
+    { type: "cruiser", limit: 4 },
+    { type: "frigate", limit: 6 },
+    { type: "corvette", limit: 10 },
+    { type: "fighter", limit: 12 }
   ];
   let remaining = targetPower;
   for (const tier of tiers) {
-    const power = (stats[tier.type]?.attack || 0) + (stats[tier.type]?.defense || 0);
+    // Fleet combat compares attacker attack against defender defense, so the
+    // difficulty budget must be measured in attack points, not attack+defense.
+    const power = stats[tier.type]?.attack || 0;
     if (power <= 0) continue;
     const count = Math.min(tier.limit, Math.floor(remaining / power));
     if (count > 0) {
