@@ -692,7 +692,7 @@ async function settleFleetMovements(playerId: string) {
    const current=await tx.fleetMovement.findUnique({where:{id:movement.id}});
    if(!current||!isFleetMovementDue(current.status,current.arrivesAt,new Date()))return;
    const fleet=(current.fleet||{}) as Record<string,number>;
-   const target=await tx.planet.findUnique({where:{id:current.targetPlanetId}});
+   const target=await tx.planet.findUnique({where:{id:current.targetPlanetId},include:{system:true}});
    if(!target){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    if(current.missionType==="intercept"){
     const targetMovementId=String((fleet as any)._targetMovementId||"");
@@ -836,7 +836,38 @@ async function settleFleetMovements(playerId: string) {
     await returnPirateFleet(raid.battle.attacker.survivors);
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
    } else if(shouldTransferFleetOnArrival(current.missionType)){
-    for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+    const targetStillOwned=target.ownerId===playerId||target.mainOwnerId===playerId;
+    if(!targetStillOwned){
+     // El planeta pudo cambiar de dueño durante el viaje. No depositar naves
+     // del jugador en un mundo enemigo: redirigirlas al origen propio o capital.
+     const [origin,capital]=await Promise.all([
+      tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]},include:{system:true}}),
+      tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}})
+     ]);
+     const safeHome=origin||capital;
+     const survivingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     if(safeHome){
+      if(target.system&&safeHome.system&&Object.keys(survivingFleet).length){
+       const route=await calculateHyperlaneDistance(playerId,target.system,safeHome.system,tx);
+       const speeds=Object.keys(survivingFleet).map(type=>shipCatalog[type]?.speed||60);
+       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+       await tx.fleetMovement.create({data:{
+        playerId,originPlanetId:target.id,targetPlanetId:safeHome.id,missionType:"return",
+        fleet:survivingFleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+        distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+       }});
+      }else{
+       for(const [type,qty] of Object.entries(survivingFleet))await tx.ship.upsert({
+        where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:type}},
+        create:{playerId,planetId:safeHome.id,shipType:type,quantity:qty},
+        update:{quantity:{increment:qty}}
+       });
+      }
+     }
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
+     return;
+    }
+    for(const [type,qty] of Object.entries(fleet))if(!type.startsWith("_")&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
    } else {
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
     return;
