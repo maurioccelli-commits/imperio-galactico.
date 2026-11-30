@@ -10,7 +10,7 @@ const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key)/i;
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
-function adminModel(name: string) {
+export function adminModel(name: string) {
   const model = modelDefinitions.find(item => item.name === name);
   if (!model || INTERNAL_MODELS.has(name)) throw new Error("MODEL_NOT_AVAILABLE");
   return model;
@@ -40,7 +40,7 @@ function jsonSafe(value: any): any {
   return value;
 }
 
-function adminSafe(value: any): any {
+export function adminSafe(value: any): any {
   if (Array.isArray(value)) return value.map(adminSafe);
   if (value && typeof value === "object") {
     if (value instanceof Date || Buffer.isBuffer(value)) return jsonSafe(value);
@@ -52,6 +52,7 @@ function adminSafe(value: any): any {
 }
 
 function parseScalar(field: any, value: any): any {
+  if (value === null && !field.isRequired) return field.type === "Json" ? Prisma.DbNull : null;
   if (field.type === "String") {
     if (typeof value !== "string") throw new Error("El campo " + field.name + " debe ser texto.");
     return value;
@@ -99,7 +100,7 @@ function parseScalar(field: any, value: any): any {
   throw new Error("Tipo de campo no administrable: " + field.name);
 }
 
-function parseAdminData(model: any, raw: any, operation: string) {
+export function parseAdminData(model: any, raw: any, operation: string) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Los datos deben ser un objeto JSON.");
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
@@ -118,7 +119,7 @@ function parseAdminData(model: any, raw: any, operation: string) {
   return output;
 }
 
-function canonicalJson(value: any): string {
+export function canonicalJson(value: any): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value && typeof value === "object") {
     return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
