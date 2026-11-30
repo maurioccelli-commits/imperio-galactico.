@@ -26,3 +26,12 @@ export function resolveColonizationArrival(
     colonizersConsumed: Math.max(0, Number(fleet.colonizer) || 0)
   };
 }
+
+/** Preserves the current launch fuel rule: ceil(distance * total ships * 2). */
+export function colonizationFuelCost(distance: number, fleet: ColonizationFleet): bigint {
+  const totalShips = Object.values(fleet).reduce(
+    (sum, quantity) => sum + Math.max(0, Number(quantity) || 0),
+    0
+  );
+  return BigInt(Math.ceil(distance * totalShips * 2));
+}
