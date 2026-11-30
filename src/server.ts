@@ -1071,40 +1071,6 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
  }catch(error){const code=error instanceof Error?error.message:"";const messages:Record<string,string>={PLANET_FORBIDDEN:"El origen debe ser un planeta propio con sistema asignado.",TARGET_MISSING:"No se encontró el mundo objetivo.",TARGET_UNAVAILABLE:"El mundo ya está ocupado o no admite colonias.",NOT_DISCOVERED:"Primero tenés que descubrir el sistema con una expedición.",COLONY_LIMIT:"Alcanzaste el límite de colonias. Investigá Colonización avanzada.",COLONIZERS_REQUIRED:"No tenés suficientes naves colonizadoras.",ESCORTS_REQUIRED:"No tenés suficientes naves para la escolta elegida.",FUEL_REQUIRED:"No hay combustible suficiente para el convoy."};return res.status(400).json({error:messages[code]??"No se pudo iniciar la colonización."});}
 });
 
-app.post("/api/dev/galaxy/generate", async (req, res) => {
-  const parsed = z.object({ sectorCount: z.number().int().min(1).max(10).default(2) }).safeParse(req.body ?? {});
-  if (!parsed.success) return res.status(400).json({ error: "sectorCount debe ser un entero entre 1 y 10." });
-  const numbers = await prisma.$transaction(async tx => {
-    const created: number[] = [];
-    for (let s = 1; s <= parsed.data.sectorCount; s++) {
-      const sector = await tx.sector.upsert({
-        where: { number: s }, update: {}, create: { number: s, name: `Sector ${s}` }
-      });
-      for (let sys = 1; sys <= 3; sys++) {
-        const system = await tx.starSystem.upsert({
-          where: { sectorId_number: { sectorId: sector.id, number: sys } },
-          update: {}, create: { sectorId: sector.id, number: sys, name: `Sistema ${s}-${sys}` }
-        });
-        for (let p = 1; p <= 5; p++) {
-          await tx.planet.upsert({
-            where: { id: `seed-${s}-${sys}-${p}` }, update: {},
-            create: {
-              id: `seed-${s}-${sys}-${p}`, name: `Mundo ${s}-${sys}-${p}`,
-              planetType: ["rocoso", "helado", "desértico", "oceánico", "terrestre"][p - 1],
-              size: ["pequeño", "mediano", "grande"][(s + sys + p) % 3],
-              systemId: system.id
-            }
-          });
-        }
-      }
-      created.push(sector.number);
-    }
-    return created;
-  });
-  res.status(201).json({ generatedSectorNumbers: numbers, message: "Galaxia de prueba generada." });
-});
-
-
 async function canAccessPlanet(planetId: string, playerId: string): Promise<boolean> {
   const count = await prisma.planet.count({
     where: { id: planetId, OR: [{ mainOwnerId: playerId }, { ownerId: playerId }] }
