@@ -554,7 +554,7 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
  if(!parsed.success)return res.status(400).json({error:"Pedido de construcción inválido."});
  const def=shipCatalog[parsed.data.shipType];if(!def)return res.status(404).json({error:"Tipo de nave inexistente."});
  try{
-  const result=await prisma.$transaction(async tx=>{
+  const result=await retrySerializableTransaction(() => prisma.$transaction(async tx=>{
    const planet=await tx.planet.findFirst({where:{id:parsed.data.planetId,OR:[{ownerId:req.playerId!},{mainOwnerId:req.playerId!}]},include:{buildings:true}});
    if(!planet)throw new Error("PLANET_FORBIDDEN");
    if((planet.buildings.find(b=>b.type==="shipyard")?.level??0)<def.shipyard)throw new Error("SHIPYARD_REQUIRED");
@@ -563,7 +563,7 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
    const update:Record<string,any>={};for(const [key,value] of Object.entries(costs))update[key]={decrement:value};
    await tx.planet.update({where:{id:planet.id},data:update});
    return tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:planet.id,shipType:parsed.data.shipType}},create:{playerId:req.playerId!,planetId:planet.id,shipType:parsed.data.shipType,quantity:parsed.data.quantity},update:{quantity:{increment:parsed.data.quantity}}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
   return res.status(201).json(serialize(result));
  }catch(error){
   const code=error instanceof Error?error.message:"";
@@ -1162,7 +1162,7 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
   if (!definition) return res.status(400).json({ error: "Ese edificio no está disponible." });
 
   try {
-    const job = await prisma.$transaction(async tx => {
+    const job = await retrySerializableTransaction(() => prisma.$transaction(async tx => {
       const planet = await settlePlanetEconomy(tx, planetId);
       if (!planet) throw new Error("PLANET_NOT_FOUND");
 
@@ -1209,7 +1209,7 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
           status: "building"
         }
       });
-    }, { isolationLevel: "Serializable", timeout: 15000 });
+    }, { isolationLevel: "Serializable", timeout: 15000 }));
     return res.status(201).json(serialize(job));
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
@@ -1288,7 +1288,7 @@ app.post("/api/research", async (req: AuthenticatedRequest, res) => {
   const definition = researchDefinitions.find(item => item.id === parsed.data.technologyId);
   if (!definition) return res.status(404).json({ error: "Tecnología no encontrada." });
   try {
-    const job = await prisma.$transaction(async tx => {
+    const job = await retrySerializableTransaction(() => prisma.$transaction(async tx => {
       await settleResearch(tx, playerId);
       const planet = await tx.planet.findFirst({
         where: { id: parsed.data.planetId, OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] },
@@ -1317,7 +1317,7 @@ app.post("/api/research", async (req: AuthenticatedRequest, res) => {
         startedAt: now, completesAt: new Date(now.getTime() + researchDuration(definition.id, targetLevel, computingLevel) * 1000),
         status: "researching"
       } });
-    }, { isolationLevel: "Serializable", timeout: 15000 });
+    }, { isolationLevel: "Serializable", timeout: 15000 }));
     return res.status(201).json(serialize(job));
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
