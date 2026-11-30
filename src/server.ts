@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import { adminRouter, adminConsoleHtml } from "./admin-console.js";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
@@ -22,6 +23,11 @@ app.use(express.json({ limit: "100kb" }));
 app.use("/api/telegram/auth", telegramAuthRouter);
 app.use("/api/telegram", telegramBotRouter);
 app.use("/api/dev", (_req, res) => res.status(404).json({ error: "Herramientas de desarrollo deshabilitadas." }));
+app.use("/api/admin", adminRouter);
+app.get("/admin", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.type("html").send(adminConsoleHtml);
+});
 app.use("/api", requireTelegram, requireLinkedPlayer);
 
 app.get("/health", (_req, res) => {
