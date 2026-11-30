@@ -132,18 +132,19 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
   const nonNegativeFields: Record<string, string[]> = {
     Planet: ["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy", "population", "workers"],
     Ship: ["quantity"],
-    FleetMission: ["quantity", "distance", "travelSeconds"],
-    FleetMovement: ["distance", "travelSeconds"],
+    FleetMission: ["quantity", "travelSeconds"],
+    FleetMovement: ["travelSeconds"],
     ResearchProgress: ["level"],
     ResearchJob: ["targetLevel"],
     Building: ["level"],
     ConstructionJob: ["targetLevel"]
   };
-  for (const field of nonNegativeFields[modelName] ?? []) {
+  const nonNegativeDecimalFields: Record<string, string[]> = { FleetMission: ["distance"], FleetMovement: ["distance"] };
+  for (const field of [...(nonNegativeFields[modelName] ?? []), ...(nonNegativeDecimalFields[modelName] ?? [])]) {
     const value = merged[field];
     if (value === undefined || value === null) continue;
     const valid = typeof value === "bigint" ? value >= 0n :
-      typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+      typeof value === "number" && Number.isFinite(value) && value >= 0 && ((nonNegativeDecimalFields[modelName] ?? []).includes(field) || Number.isInteger(value));
     if (!valid) throw new Error("El campo " + field + " no puede ser negativo ni contener un valor inválido.");
   }
   if (modelName === "FleetMission" && merged.quantity !== undefined && merged.quantity < 1) {
