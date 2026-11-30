@@ -66,3 +66,56 @@ test("ship catalog exposes valid movement and combat stats", () => {
   assert.equal(shipCatalog.colonizer.speed, 65);
   assert.equal(shipCatalog.corvette.defense, 100);
 });
+
+import { findHyperlanePath } from "../dist/hyperlanes.js";
+
+test("hyperlane routing chooses the cheapest connected route", () => {
+  const routes = [
+    { fromSystemId: "A", toSystemId: "B", distance: 10 },
+    { fromSystemId: "B", toSystemId: "D", distance: 10 },
+    { fromSystemId: "A", toSystemId: "C", distance: 12 },
+    { fromSystemId: "C", toSystemId: "D", distance: 12 }
+  ];
+  assert.deepEqual(findHyperlanePath("A", "D", 20, routes), {
+    distance: 9,
+    systems: ["A", "B", "D"],
+    legDistances: [4.5, 4.5]
+  });
+});
+
+test("hyperlane alternatives can avoid a blocked edge", () => {
+  const routes = [
+    { fromSystemId: "A", toSystemId: "B", distance: 10 },
+    { fromSystemId: "B", toSystemId: "D", distance: 10 },
+    { fromSystemId: "A", toSystemId: "C", distance: 12 },
+    { fromSystemId: "C", toSystemId: "D", distance: 12 }
+  ];
+  const blocked = new Set(["A::B"]);
+  assert.deepEqual(findHyperlanePath("A", "D", 20, routes, blocked), {
+    distance: 10.8,
+    systems: ["A", "C", "D"],
+    legDistances: [5.4, 5.4]
+  });
+});
+
+test("hyperlane routing falls back to direct travel when no cheaper route exists", () => {
+  const routes = [{ fromSystemId: "A", toSystemId: "B", distance: 100 }];
+  assert.deepEqual(findHyperlanePath("A", "B", 10, routes), {
+    distance: 10,
+    systems: ["A", "B"],
+    legDistances: [10]
+  });
+  assert.deepEqual(findHyperlanePath("A", "Z", 10, routes), {
+    distance: 10,
+    systems: ["A", "Z"],
+    legDistances: [10]
+  });
+});
+
+test("hyperlane routing handles a trip within the same system", () => {
+  assert.deepEqual(findHyperlanePath("A", "A", 10, []), {
+    distance: 0,
+    systems: ["A"],
+    legDistances: []
+  });
+});
