@@ -189,11 +189,15 @@ document.getElementById("build-hyperlane")?.addEventListener("click",async()=>{
 
 function renderBattleReports(battles){
  const root=document.getElementById("fleet-battles");if(!root)return;
+ const shipNames={fighter:"Cazas",corvette:"Corbetas",frigate:"Fragatas",cruiser:"Cruceros",explorer:"Exploradoras",transport:"Transportes",colonizer:"Colonizadoras"};
  root.innerHTML=battles.length?battles.map(b=>{
-  const own=b.isAttacker?"Tu flota":"Flota defensora",opponent=b.opponentName||"Comandante rival";
-  const outcome=b.outcome==="attacker_victory"?(b.isAttacker?"Victoria":"Derrota"):(b.isAttacker?"Intercepción rechazada":"Defensa exitosa");
-  const losses=Object.entries(b.isAttacker?b.attackerLosses:b.defenderLosses).map(([type,q])=>type+" × "+q).join(", ")||"Sin bajas";
-  return '<article class="job-card"><b>⚔️ '+esc(outcome)+'</b><small>'+esc(own)+' · Rival: '+esc(opponent)+' · Objetivo: '+esc(b.targetPlanetName||"Mundo")+'</small><small>Potencia propia: '+(b.isAttacker?b.attackPower:b.defensePower)+' · Potencia rival: '+(b.isAttacker?b.defensePower:b.attackPower)+'</small><small>Bajas propias: '+esc(losses)+'</small><small class="muted">'+new Date(b.createdAt).toLocaleString("es-AR")+'</small></article>';
+  const own=b.isAttacker?"Tu flota":"Flota defensora",opponent=b.isPirateRaid?"Corsarios del Vacío":(b.opponentName||"Comandante rival");
+  const outcome=b.isPirateRaid?(b.outcome==="pirate_victory"?"Incursión pirata: saqueo exitoso":"Incursión pirata rechazada"):(b.outcome==="attacker_victory"?(b.isAttacker?"Victoria":"Derrota"):(b.isAttacker?"Intercepción rechazada":"Defensa exitosa"));
+  const ownLosses=Object.entries(b.isAttacker?b.attackerLosses:b.defenderLosses).map(([type,q])=>(shipNames[type]||type)+" × "+q).join(", ")||"Sin bajas";
+  const enemyLosses=Object.entries(b.isAttacker?b.defenderLosses:b.attackerLosses).map(([type,q])=>(shipNames[type]||type)+" × "+q).join(", ")||"Sin bajas";
+  const loot=b.isPirateRaid&&!b.isAttacker&&b.loot?Object.entries(b.loot).filter(([,q])=>Number(q)>0).map(([key,q])=>(labels[key]?.[0]||key)+" −"+fmt(q)).join(" · "):"";
+  const survivors=b.isPirateRaid&&!b.isAttacker&&b.attackerSurvivors?Object.entries(b.attackerSurvivors).filter(([,q])=>Number(q)>0).map(([type,q])=>(shipNames[type]||type)+" × "+q).join(", "):"";
+  return '<article class="job-card"><b>⚔️ '+esc(outcome)+'</b><small>'+esc(own)+' · Atacante: '+esc(opponent)+' · Planeta: '+esc(b.targetPlanetName||"Mundo")+'</small><small>Potencia propia: '+(b.isAttacker?b.attackPower:b.defensePower)+' · Potencia rival: '+(b.isAttacker?b.defensePower:b.attackPower)+'</small><small>Bajas propias: '+esc(ownLosses)+'</small><small>Bajas enemigas: '+esc(enemyLosses)+'</small>'+(b.isPirateRaid&&!b.isAttacker?'<small>Recursos saqueados: '+esc(loot||"Ninguno")+'</small><small>Supervivientes piratas en retirada: '+esc(survivors||"Ninguna nave")+'</small>':'')+'<small class="muted">'+new Date(b.createdAt).toLocaleString("es-AR")+'</small></article>';
  }).join(""):'<div class="empty">Todavía no hay combates registrados.</div>';
 }
 function renderFleetContacts(contacts){
@@ -758,7 +762,9 @@ async function settleFleetMovements(playerId: string) {
      attackerPlayerId:playerId,defenderPlayerId,targetPlanetId:target.id,
      outcome:raid.battle.attackerWon?"pirate_victory":"planet_defended",
      attackPower:raid.battle.attackPower,defensePower:raid.battle.defensePower,
-     attackerLosses:raid.battle.attacker.lost,defenderLosses:raid.battle.defender.lost
+     attackerLosses:raid.battle.attacker.lost,defenderLosses:raid.battle.defender.lost,
+     loot:Object.fromEntries(Object.entries(raid.loot).map(([key,value])=>[key,value.toString()])),
+     attackerSurvivors:raid.battle.attacker.survivors
     }});
     const survivors=Object.fromEntries(Object.entries(raid.battle.attacker.survivors).filter(([,qty])=>Number(qty)>0));
     if(Object.keys(survivors).length){
@@ -804,7 +810,7 @@ app.get("/api/galaxy/battles",async(req:AuthenticatedRequest,res)=>{
   prisma.planet.findMany({where:{id:{in:battles.map(b=>b.targetPlanetId)}},select:{id:true,name:true}})
  ]);
  const playerNames=new Map(players.map(p=>[p.id,p.commanderName])),planetNames=new Map(planets.map(p=>[p.id,p.name]));
- return res.json(serialize({battles:battles.map(b=>({id:b.id,isAttacker:b.attackerPlayerId===req.playerId,opponentName:playerNames.get(b.attackerPlayerId===req.playerId?b.defenderPlayerId:b.attackerPlayerId)||"Comandante",targetPlanetName:planetNames.get(b.targetPlanetId)||"Mundo",outcome:b.outcome,attackPower:b.attackPower,defensePower:b.defensePower,attackerLosses:b.attackerLosses,defenderLosses:b.defenderLosses,createdAt:b.createdAt}))}));
+ return res.json(serialize({battles:battles.map(b=>({id:b.id,isAttacker:b.attackerPlayerId===req.playerId,isPirateRaid:b.outcome==="pirate_victory"||b.outcome==="planet_defended",opponentName:playerNames.get(b.attackerPlayerId===req.playerId?b.defenderPlayerId:b.attackerPlayerId)||"Comandante",targetPlanetName:planetNames.get(b.targetPlanetId)||"Mundo",outcome:b.outcome,attackPower:b.attackPower,defensePower:b.defensePower,attackerLosses:b.attackerLosses,defenderLosses:b.defenderLosses,loot:b.loot||null,attackerSurvivors:b.attackerSurvivors||null,createdAt:b.createdAt}))}));
 });
 
 async function ensurePirateFleetContact(playerId:string) {
