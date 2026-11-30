@@ -673,8 +673,8 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    if(active>=3)throw new Error("MISSION_LIMIT");
    if(already)throw new Error("ALREADY_DISCOVERED");
    if(!ships || ships.quantity<parsed.data.quantity)throw new Error("SCOUTS_REQUIRED");
-   const dx=origin.system.x-target.system.x,dy=origin.system.y-target.system.y;
-   const distance=Math.max(1,Math.sqrt(dx*dx+dy*dy));
+   // Las expediciones usan la misma red hiperespacial que los traslados y las colonizaciones.
+   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
    const travelSeconds=Math.max(60,Math.ceil(distance/shipCatalog.scout.speed*3600));
    const fuelCost=BigInt(Math.ceil(distance*parsed.data.quantity*2));
    if(origin.fuel<fuelCost)throw new Error("FUEL_REQUIRED");
