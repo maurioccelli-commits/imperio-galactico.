@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { adminRouter, adminConsoleHtml } from "./admin-console.js";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
