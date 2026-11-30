@@ -14,7 +14,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -730,7 +730,7 @@ async function settleFleetMovements(playerId: string) {
      return true;
     };
     if(!defender || !isInterceptEligible(defender.status,defender.arrivesAt,current.arrivesAt)){
-     if(!await findSafeHome(playerId,current.originPlanetId))return;
+     if(!await findSafeHome(playerId,current.originPlanetId)){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
      await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
      return;
@@ -738,7 +738,7 @@ async function settleFleetMovements(playerId: string) {
     // No resolver ni cerrar el combate hasta comprobar que ambos bandos
     // tienen un planeta propio donde conservar las naves supervivientes.
     if(!await findSafeHome(playerId,current.originPlanetId) ||
-       !await findSafeHome(defender.playerId,defender.originPlanetId))return;
+       !await findSafeHome(defender.playerId,defender.originPlanetId)){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
     const defenderFleet=(defender.fleet||{}) as Record<string,number>;
     const battle=resolveFleetBattle(attackingFleet,defenderFleet,shipCatalog);
     const {attackPower,defensePower,attackerWon}=battle;
@@ -769,7 +769,7 @@ async function settleFleetMovements(playerId: string) {
      tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId,technologyId:"advanced_colonization"}}})
     ]);
     const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
-    if(!safeHome)return; // No alterar la colonia ni consumir naves sin regreso seguro.
+    if(!safeHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;} // No alterar la colonia ni consumir naves sin regreso seguro.
     const colonyLimit=3+(colonizationProgress?.level??0);
     const targetAvailable=canFoundColony(target,ownedPlanetCount,colonyLimit);
     const arrival=resolveColonizationArrival(fleet,targetAvailable);
@@ -870,7 +870,7 @@ async function settleFleetMovements(playerId: string) {
       where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},
       include:{system:true},orderBy:{createdAt:"asc"}
      });
-     if(!fallback?.system||!target.system)return; // Conservar la flota hasta tener una base neutral.
+     if(!fallback?.system||!target.system){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date(),3600)}});return;} // Conservar la flota hasta tener una base neutral.
      const route=await calculateHyperlaneDistance(playerId,target.system,fallback.system,tx);
      const returningFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
      const speeds=Object.keys(returningFleet).map(type=>shipCatalog[type]?.speed||60);
@@ -901,7 +901,7 @@ async function settleFleetMovements(playerId: string) {
       tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}})
      ]);
      const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
-     if(!safeHome)return; // Conservar el movimiento y las naves hasta disponer de un destino propio.
+     if(!safeHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;} // Conservar el movimiento y las naves hasta disponer de un destino propio.
      const survivingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
      if(safeHome){
       if(target.system&&safeHome.system&&Object.keys(survivingFleet).length){
