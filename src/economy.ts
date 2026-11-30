@@ -1,3 +1,4 @@
+import { planetBonus } from "./galaxy.js";
 import { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
@@ -30,9 +31,11 @@ const MAX_OFFLINE_HOURS = 24;
 const LEVEL_COST_FACTOR = 1.65;
 const LEVEL_TIME_FACTOR = 1.5;
 
-export function storageCapacityFor(buildings: { type: string; level: number }[]) {
+export function storageCapacityFor(buildings: { type: string; level: number }[], logisticsLevel = 0) {
   const warehouses = buildings.find(b => b.type === "warehouse")?.level ?? 0;
-  return BASE_STORAGE + BigInt(warehouses) * STORAGE_PER_WAREHOUSE_LEVEL;
+  const base = BASE_STORAGE + BigInt(warehouses) * STORAGE_PER_WAREHOUSE_LEVEL;
+  const bonusPercent = BigInt(Math.min(5, Math.max(0, logisticsLevel)) * 10);
+  return base * (100n + bonusPercent) / 100n;
 }
 
 export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Date()) {
@@ -47,7 +50,16 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
 
   const elapsedMs = Math.max(0, now.getTime() - planet.lastEconomyUpdateAt.getTime());
   const elapsedHours = Math.min(elapsedMs / 3_600_000, MAX_OFFLINE_HOURS);
-  const capacity = storageCapacityFor(planet.buildings);
+  const researchOwnerId = planet.mainOwnerId ?? planet.ownerId;
+  const research = researchOwnerId
+    ? await tx.researchProgress.findMany({ where: { playerId: researchOwnerId } })
+    : [];
+  const researchLevels = Object.fromEntries(research.map(item => [item.technologyId, item.level]));
+  const capacity = storageCapacityFor(planet.buildings, researchLevels.imperial_logistics ?? 0);
+  const miningMultiplier = 1 + Math.min(5, researchLevels.efficient_mining ?? 0) * 0.10;
+  const fuelMultiplier = 1 + Math.min(5, researchLevels.interstellar_propulsion ?? 0) * 0.10;
+  const energyMultiplier = 1 + Math.min(5, researchLevels.quantum_physics ?? 0) * 0.10;
+  const mineTypes = new Set(["iron_mine", "titanium_mine", "uranium_mine", "crystal_mine"]);
   const gains: Record<string, bigint> = {};
 
   for (const building of planet.buildings) {
@@ -55,8 +67,11 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
     if (!definition) continue;
     const levelMultiplier = 1 + (building.level - 1) * 0.25;
     for (const [resource, hourlyRate] of Object.entries(definition.production)) {
+      const technologyMultiplier = (mineTypes.has(building.type) ? miningMultiplier
+        : building.type === "fuel_refinery" ? fuelMultiplier
+        : building.type === "power_plant" ? energyMultiplier : 1) * (1 + planetBonus(planet.planetType, resource));
       gains[resource] = (gains[resource] ?? 0n) +
-        BigInt(Math.floor((hourlyRate ?? 0) * levelMultiplier * elapsedHours));
+        BigInt(Math.floor((hourlyRate ?? 0) * levelMultiplier * technologyMultiplier * elapsedHours));
     }
   }
 
@@ -82,7 +97,7 @@ export async function settlePlanetEconomy(tx: Tx, planetId: string, now = new Da
   return tx.planet.findUnique({
     where: { id: planetId },
     include: { buildings: { orderBy: { type: "asc" } },
-      constructionJobs: { orderBy: { startedAt: "asc" } } }
+      constructionJobs: { orderBy: { startedAt: "desc" } } }
   });
 }
 

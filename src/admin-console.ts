@@ -1,0 +1,426 @@
+import { createHash, randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { Router, type Response, type NextFunction } from "express";
+import { prisma } from "./db.js";
+import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
+
+export const adminRouter = Router();
+const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
+const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key)/i;
+const dmmf = (Prisma as any).dmmf;
+const modelDefinitions: any[] = dmmf.datamodel.models;
+
+export function adminModel(name: string) {
+  const model = modelDefinitions.find(item => item.name === name);
+  if (!model || INTERNAL_MODELS.has(name)) throw new Error("MODEL_NOT_AVAILABLE");
+  return model;
+}
+
+function delegateFor(client: any, modelName: string) {
+  const delegateName = modelName[0].toLowerCase() + modelName.slice(1);
+  const delegate = client[delegateName];
+  if (!delegate) throw new Error("MODEL_NOT_AVAILABLE");
+  return delegate;
+}
+
+function idFieldFor(model: any) {
+  const field = model.fields.find((item: any) => item.isId);
+  if (!field) throw new Error("MODEL_WITHOUT_ID");
+  return field;
+}
+
+function jsonSafe(value: any): any {
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value && typeof value === "object") {
+    if (Buffer.isBuffer(value)) return value.toString("base64");
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, jsonSafe(item)]));
+  }
+  return value;
+}
+
+export function adminSafe(value: any): any {
+  if (Array.isArray(value)) return value.map(adminSafe);
+  if (value && typeof value === "object") {
+    if (value instanceof Date || Buffer.isBuffer(value)) return jsonSafe(value);
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !SENSITIVE_FIELD.test(key))
+      .map(([key, item]) => [key, adminSafe(item)]));
+  }
+  return jsonSafe(value);
+}
+
+function parseScalar(field: any, value: any): any {
+  if (value === null && !field.isRequired) return field.type === "Json" ? Prisma.DbNull : null;
+  if (field.type === "String") {
+    if (typeof value !== "string") throw new Error("El campo " + field.name + " debe ser texto.");
+    return value;
+  }
+  if (field.type === "BigInt") {
+    if (!(typeof value === "string" && /^-?\d+$/.test(value)) && !(typeof value === "number" && Number.isSafeInteger(value))) {
+      throw new Error("El campo " + field.name + " debe ser un entero válido.");
+    }
+    return BigInt(value);
+  }
+  if (field.type === "Int") {
+    const parsed = typeof value === "number" ? value : Number(value);
+    if (!Number.isSafeInteger(parsed)) throw new Error("El campo " + field.name + " debe ser un entero.");
+    return parsed;
+  }
+  if (field.type === "Float" || field.type === "Decimal") {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) throw new Error("El campo " + field.name + " debe ser numérico.");
+    return parsed;
+  }
+  if (field.type === "Boolean") {
+    if (typeof value !== "boolean") throw new Error("El campo " + field.name + " debe ser verdadero o falso.");
+    return value;
+  }
+  if (field.type === "DateTime") {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) throw new Error("El campo " + field.name + " debe ser una fecha válida.");
+    return parsed;
+  }
+  if (field.type === "Json") {
+    if (value === undefined) throw new Error("El campo " + field.name + " no es válido.");
+    return value === null ? Prisma.JsonNull : value;
+  }
+  if (field.kind === "enum") {
+    const definition = dmmf.datamodel.enums.find((item: any) => item.name === field.type);
+    if (!definition?.values.some((item: any) => item.name === value)) {
+      throw new Error("El valor del campo " + field.name + " no pertenece a sus opciones permitidas.");
+    }
+    return value;
+  }
+  if (field.type === "Bytes") {
+    if (typeof value !== "string") throw new Error("El campo " + field.name + " debe estar codificado en base64.");
+    return Buffer.from(value, "base64");
+  }
+  throw new Error("Tipo de campo no administrable: " + field.name);
+}
+
+export function parseAdminData(model: any, raw: any, operation: string) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Los datos deben ser un objeto JSON.");
+  const output: Record<string, any> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    const field = model.fields.find((item: any) => item.name === name);
+    if (!field || SENSITIVE_FIELD.test(name) || (field.kind !== "scalar" && field.kind !== "enum")) {
+      throw new Error("El campo " + name + " no existe o no es un campo simple.");
+    }
+    if (field.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
+    if (field.isList) {
+      if (!Array.isArray(value)) throw new Error("El campo " + name + " debe ser una lista.");
+      output[name] = value.map(item => parseScalar(field, item));
+    } else {
+      output[name] = parseScalar(field, value);
+    }
+  }
+  return output;
+}
+
+export function canonicalJson(value: any): string {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function sha256(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export function validateAdminChallenge(
+  challenge: any,
+  adminTelegramId: string,
+  phrase: string,
+  now: Date = new Date()
+): "CONFIRMATION_INVALID" | "CONFIRMATION_PHRASE" | null {
+  if (!challenge || challenge.adminTelegramId !== adminTelegramId || challenge.usedAt ||
+      new Date(challenge.expiresAt).getTime() <= now.getTime()) {
+    return "CONFIRMATION_INVALID";
+  }
+  if (sha256(canonicalJson(challenge.payload)) !== challenge.actionHash) {
+    return "CONFIRMATION_INVALID";
+  }
+  const requiredPhrase = challenge.payload?.operation === "delete" ? "ELIMINAR" : "CONFIRMAR";
+  return phrase === requiredPhrase ? null : "CONFIRMATION_PHRASE";
+}
+
+export async function executeAdminAction(client: any, token: string, adminTelegramId: string, phrase: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("CONFIRMATION_INVALID");
+  return client.$transaction(async (tx: any) => {
+    const now = new Date();
+    const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
+    const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, now);
+    if (challengeFailure) throw new Error(challengeFailure);
+    if (!challenge) throw new Error("CONFIRMATION_INVALID");
+    const payload = challenge.payload as any;
+    const consumed = await tx.adminActionChallenge.updateMany({
+      where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now }
+    });
+    if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
+
+    const model = adminModel(payload.model);
+    const idField = idFieldFor(model);
+    const delegate = delegateFor(tx, model.name);
+    let before: any = null;
+    let after: any = null;
+    let recordId: string | null = payload.recordId ?? null;
+    if (payload.operation === "create") {
+      const data = parseAdminData(model, payload.data, "create");
+      after = await delegate.create({ data });
+      recordId = String(after[idField.name]);
+    } else {
+      before = await delegate.findUnique({ where: { [idField.name]: payload.recordId } });
+      if (!before) throw new Error("RECORD_NOT_FOUND");
+      if (payload.operation === "update") {
+        const data = parseAdminData(model, payload.data, "update");
+        after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
+      } else if (payload.operation === "delete") {
+        await delegate.delete({ where: { [idField.name]: payload.recordId } });
+      } else {
+        throw new Error("INVALID_ADMIN_OPERATION");
+      }
+    }
+    await tx.adminAuditLog.create({
+      data: {
+        adminTelegramId,
+        operation: payload.operation,
+        modelName: model.name,
+        recordId,
+        reason: payload.reason,
+        beforeData: before === null ? Prisma.DbNull : adminSafe(before),
+        afterData: after === null ? Prisma.DbNull : adminSafe(after)
+      }
+    });
+    return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
+}
+
+export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const configured = (process.env.ADMIN_TELEGRAM_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  if (configured.length === 0) return res.status(503).json({ error: "La lista de administradores no está configurada en el servidor." });
+  const telegramId = String(req.telegramUser?.id ?? "");
+  if (!telegramId || !configured.includes(telegramId)) return res.status(403).json({ error: "Acceso reservado a administradores." });
+  next();
+}
+
+adminRouter.use(requireTelegram, requireAdmin, (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
+  next();
+});
+
+adminRouter.get("/session", (req: AuthenticatedRequest, res) => {
+  res.json({ authenticated: true, administrator: true, telegramId: String(req.telegramUser!.id) });
+});
+
+adminRouter.get("/overview", async (_req, res) => {
+  try {
+    const counts = await Promise.all(modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(async model => {
+      const delegate = delegateFor(prisma, model.name);
+      return [model.name, await delegate.count()] as const;
+    }));
+    res.json({ counts: Object.fromEntries(counts) });
+  } catch (error) {
+    console.error("Admin overview failed:", error);
+    res.status(503).json({ error: "No se pudo cargar el resumen administrativo." });
+  }
+});
+
+adminRouter.get("/players", async (_req, res) => {
+  try {
+    const players = await prisma.player.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
+    });
+    res.json({ players: adminSafe(players) });
+  } catch (error) {
+    console.error("Admin player list failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
+  }
+});
+
+adminRouter.get("/players/:id/snapshot", async (req, res) => {
+  try {
+    const player = await prisma.player.findUnique({
+      where: { id: req.params.id },
+      include: {
+        mainPlanet: { include: { buildings: true, ships: true, constructionJobs: true, researchJobs: true } },
+        ownedPlanets: { include: { buildings: true, ships: true, constructionJobs: true, researchJobs: true } },
+        researchProgress: true, researchJobs: true,
+        seasonStandings: { include: { season: true } },
+        ships: { include: { planet: { select: { id: true, name: true } } } },
+        fleetMissions: { include: { originPlanet: { select: { id: true, name: true } }, targetSystem: true, targetPlanet: true } },
+        discoveries: { include: { system: true } },
+        planetDiscoveries: { include: { planet: { select: { id: true, name: true, planetType: true } } } },
+        testGrants: true,
+        fleetMovements: { include: { originPlanet: { select: { id: true, name: true } }, targetPlanet: { select: { id: true, name: true } } } },
+        hyperlanes: { include: { fromSystem: true, toSystem: true } }
+      }
+    });
+    if (!player) return res.status(404).json({ error: "Comandante no encontrado." });
+    const battleReports = await prisma.battleReport.findMany({
+      where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] },
+      orderBy: { createdAt: "desc" }, take: 200
+    });
+    res.json({ player: adminSafe(player), battleReports: adminSafe(battleReports) });
+  } catch (error) {
+    console.error("Admin player snapshot failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la partida completa." });
+  }
+});
+
+adminRouter.get("/models", (_req, res) => {
+  const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
+    name: model.name,
+    idField: idFieldFor(model).name,
+    fields: model.fields.filter((field: any) => !SENSITIVE_FIELD.test(field.name) && (field.kind === "scalar" || field.kind === "enum")).map((field: any) => ({
+      name: field.name,
+      type: field.type,
+      kind: field.kind,
+      required: field.isRequired,
+      list: field.isList,
+      id: field.isId,
+      enumValues: field.kind === "enum" ? dmmf.datamodel.enums.find((item: any) => item.name === field.type)?.values.map((item: any) => item.name) ?? [] : []
+    }))
+  }));
+  res.json({ models });
+});
+
+adminRouter.get("/models/:model/records", async (req, res) => {
+  try {
+    const model = adminModel(req.params.model);
+    const idField = idFieldFor(model);
+    const take = Math.min(100, Math.max(1, Number(req.query.take) || 40));
+    const skip = Math.max(0, Math.min(100000, Number(req.query.skip) || 0));
+    const delegate = delegateFor(prisma, model.name);
+    const [records, count] = await Promise.all([
+      delegate.findMany({ orderBy: { [idField.name]: "asc" }, take, skip }),
+      delegate.count()
+    ]);
+    res.json({ records: adminSafe(records), count, take, skip });
+  } catch (error) {
+    if (error instanceof Error && error.message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
+    console.error("Admin records failed:", error);
+    res.status(503).json({ error: "No se pudieron cargar los registros." });
+  }
+});
+
+adminRouter.get("/audit", async (_req, res) => {
+  try {
+    const records = await prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
+    res.json({ records: adminSafe(records) });
+  } catch (error) {
+    console.error("Admin audit failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la auditoría." });
+  }
+});
+
+adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
+  try {
+    const operation = req.body?.operation;
+    const modelName = req.body?.model;
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    if (!["create", "update", "delete"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
+    if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
+    const model = adminModel(modelName);
+    const idField = idFieldFor(model);
+    const recordId = typeof req.body?.recordId === "string" ? req.body.recordId : null;
+    let data: any = null;
+    if (operation === "create" || operation === "update") {
+      if (!req.body?.data || typeof req.body.data !== "object" || Array.isArray(req.body.data)) return res.status(400).json({ error: "Los datos deben ser un objeto JSON." });
+      parseAdminData(model, req.body.data, operation);
+      data = req.body.data;
+    }
+    if (operation !== "create") {
+      if (!recordId) return res.status(400).json({ error: "Falta el identificador del registro." });
+      const current = await delegateFor(prisma, model.name).findUnique({ where: { [idField.name]: recordId } });
+      if (!current) return res.status(404).json({ error: "El registro ya no existe." });
+    }
+    const payload = { operation, model: model.name, recordId, data, reason };
+    const payloadJson = canonicalJson(payload);
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    await prisma.adminActionChallenge.create({
+      data: {
+        adminTelegramId: String(req.telegramUser!.id),
+        tokenHash: sha256(token),
+        actionHash: sha256(payloadJson),
+        payload: payload as any,
+        expiresAt
+      }
+    });
+    res.json({ challenge: token, expiresAt: expiresAt.toISOString(), operation, model: model.name, recordId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
+    res.status(400).json({ error: message || "No se pudo preparar la operación administrativa." });
+  }
+});
+
+adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
+  const token = typeof req.body?.challenge === "string" ? req.body.challenge : "";
+  const phrase = typeof req.body?.confirmation === "string" ? req.body.confirmation : "";
+  if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ error: "Confirmación inválida o vencida." });
+  try {
+    const result = await executeAdminAction(prisma, token, String(req.telegramUser!.id), phrase);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "CONFIRMATION_INVALID") return res.status(409).json({ error: "La confirmación venció, ya fue usada o no corresponde a esta cuenta." });
+    if (message === "CONFIRMATION_PHRASE") return res.status(400).json({ error: "La frase de confirmación no coincide." });
+    if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
+    console.error("Admin action failed:", error);
+    res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
+  }
+});
+
+export const adminConsoleHtml = String.raw`<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#081326"><script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<title>Imperio Galáctico · Consola administrativa</title>
+<style>
+:root{color-scheme:dark;background:#07101f;color:#edf4ff;font:14px system-ui}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1a3559,#07101f 65%);min-height:100vh}.wrap{max-width:1100px;margin:auto;padding:16px 14px 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:5px 0 18px}.top h1{font-size:20px;margin:0}.muted{color:#91a8c8;font-size:11px}.panel{background:#101e34;border:1px solid #2a4262;border-radius:14px;padding:14px;margin:12px 0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.stat{background:#0a172a;border:1px solid #2a4262;border-radius:10px;padding:10px}.stat b{display:block;font-size:18px}.stat small{color:#9bb2d0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}.controls label{display:grid;gap:5px;color:#a9bdd8;font-size:11px}select,input,textarea{width:100%;background:#091528;color:#eaf3ff;border:1px solid #344f70;border-radius:8px;padding:10px;font:inherit}textarea{min-height:280px;font:12px/1.5 ui-monospace,monospace;resize:vertical}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}button{border:1px solid #456b99;background:#1d4268;color:#fff;border-radius:9px;padding:10px 13px;font-weight:700}button.danger{background:#60293a;border-color:#a64d67}button.secondary{background:#172944;border-color:#385273}.split{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr);gap:12px}.records{max-height:390px;overflow:auto;display:grid;gap:6px}.record{background:#0a172a;border:1px solid #2a4262;border-radius:8px;padding:9px;text-align:left;overflow-wrap:anywhere;font-size:11px}.record.active{border-color:#72d7f5}.status{padding:10px;border-radius:9px;background:#0b1729;color:#b9d3ef;margin:10px 0;white-space:pre-wrap}.audit{font-size:11px;border-bottom:1px solid #2a4262;padding:8px 0;overflow-wrap:anywhere}.snapshot-view{display:grid;gap:10px}.snap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.snap-card{background:#0a172a;border:1px solid #2a4262;border-radius:10px;padding:10px;min-width:0}.snap-card b{display:block;font-size:15px;overflow-wrap:anywhere}.snap-card small,.snap-muted{color:#91a8c8;font-size:11px}.snap-section{background:#0a172a;border:1px solid #2a4262;border-radius:10px;padding:10px}.snap-section summary{cursor:pointer;font-weight:700;color:#dcecff}.snap-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}.snap-table td,.snap-table th{text-align:left;padding:6px;border-bottom:1px solid #263d5a;overflow-wrap:anywhere}.snap-table th{color:#91a8c8}.snap-empty{color:#91a8c8;font-size:11px;padding:8px 0}.hidden{display:none!important}@media(max-width:680px){.split,.controls{grid-template-columns:1fr}.wrap{padding:10px}.top h1{font-size:17px}}
+</style></head><body><main class="wrap">
+<header class="top"><div><div class="muted">IMPERIO GALÁCTICO · CONTROL CENTRAL</div><h1>Consola administrativa</h1></div><a href="/" style="color:#8edff5">Volver al juego ↗</a></header>
+<div id="status" class="status">Verificando credenciales de administrador…</div>
+<section id="workspace" class="hidden">
+<div id="stats" class="stats"></div>
+<section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Partidas de los comandantes</h2><div class="controls"><label>Jugador<select id="player-select"></select></label><label>Acción<button class="secondary" id="player-load">Ver partida completa</button></label></div><div id="player-snapshot" class="snapshot-view" style="margin-top:10px"><div class="muted">Seleccioná un comandante para consultar su partida.</div></div></section>
+<section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Explorador completo de datos</h2><p class="muted">Los modelos y campos se cargan directamente del esquema de datos. Las nuevas entidades y campos simples aparecerán aquí automáticamente al actualizar el juego.</p>
+<div class="controls"><label>Entidad / modelo<select id="model"></select></label><label>Motivo obligatorio de la operación<input id="reason" maxlength="300" placeholder="Ej.: compensación de soporte / corrección de partida"></label></div>
+<div class="split" style="margin-top:12px"><div><div class="muted" id="record-count">Registros</div><div class="records" id="records"></div><div class="buttons"><button class="secondary" id="new">＋ Crear registro</button><button class="secondary" id="refresh">Actualizar</button></div></div>
+<div><div class="muted" id="editor-title">Seleccioná un registro o creá uno</div><textarea id="editor" spellcheck="false" placeholder="Los campos del registro aparecerán como JSON editable."></textarea><div class="buttons"><button id="save">Guardar cambios</button><button class="danger" id="delete">Eliminar registro</button></div></div></div></section>
+<section class="panel"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2 style="font-size:15px;margin:0">Registro de auditoría</h2><button class="secondary" id="audit-refresh">Actualizar</button></div><div id="audit" class="muted" style="margin-top:10px">Cargando…</div></section>
+</section></main>
+<script>
+(function(){
+ const tg=window.Telegram&&window.Telegram.WebApp; if(tg){tg.ready();tg.expand()}
+ const $=id=>document.getElementById(id); let models=[],selectedModel="",selectedId=null,records=[];
+ function say(message,error){$("status").textContent=message;$("status").style.color=error?"#ff9eae":"#b9d3ef"}
+ async function api(path,options){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);try{const headers={"authorization":"tma "+(tg?.initData||""),...(options?.body?{"content-type":"application/json"}:{})};const response=await fetch("/api/admin"+path,{...options,signal:controller.signal,headers:{...headers,...(options?.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({error:"Respuesta inválida"}));if(!response.ok)throw new Error(data.error||("Error HTTP "+response.status));return data}catch(error){if(error?.name==="AbortError")throw new Error("El servidor tardó demasiado en responder ("+path+"). Cerrá y reabrí la consola; si persiste, informá este mensaje.");throw error}finally{clearTimeout(timeout)}}
+ function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+ async function boot(){try{say("Credenciales verificadas. Cargando modelos administrativos…");await api("/session");$("workspace").classList.remove("hidden");say("Cargando estructura de datos…");const modelData=await api("/models");models=modelData.models;say("Cargando resumen de la galaxia…");const overview=await api("/overview");say("Cargando comandantes…");const playerData=await api("/players");$("player-select").innerHTML=playerData.players.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.commanderName)+' · '+escapeHtml(p.mainPlanet?.name||'Sin capital')+'</option>').join("");$("model").innerHTML=models.map(m=>'<option value="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+' ('+m.fields.length+' campos)</option>').join("");$("stats").innerHTML=Object.entries(overview.counts).map(([name,count])=>'<div class="stat"><b>'+Number(count).toLocaleString("es-AR")+'</b><small>'+escapeHtml(name)+'</small></div>').join("");selectedModel=$("model").value;say("Cargando registros del modelo "+selectedModel+"…");await loadRecords();say("Cargando auditoría…");await loadAudit();say("Acceso administrativo autorizado. Las operaciones de escritura requieren doble confirmación.");}catch(e){say("No se pudo completar la carga: "+(e?.message||String(e)),true)}}
+ async function loadRecords(){selectedModel=$("model").value;selectedId=null;$("editor").value="";$("editor-title").textContent="Seleccioná un registro o creá uno";const data=await api("/models/"+encodeURIComponent(selectedModel)+"/records?take=100");records=data.records;$("record-count").textContent=data.count+" registros · mostrando "+records.length;$("records").innerHTML=records.map((r,i)=>'<button class="record" data-index="'+i+'">'+escapeHtml(String(r[models.find(m=>m.name===selectedModel).idField]??"sin ID"))+' · '+escapeHtml(JSON.stringify(r).slice(0,130))+'</button>').join("");$("records").querySelectorAll("button").forEach(button=>button.addEventListener("click",()=>selectRecord(Number(button.dataset.index),button)))}
+ function selectRecord(index,button){selectedId=String(records[index][models.find(m=>m.name===selectedModel).idField]);$("editor").value=JSON.stringify(records[index],null,2);$("editor-title").textContent="Registro "+selectedId;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));button.classList.add("active")}
+ function esc(value){return escapeHtml(value===null||value===undefined?"—":String(value))}
+ function snapTable(items,columns){if(!items||!items.length)return '<div class="snap-empty">Sin registros</div>';return '<table class="snap-table"><thead><tr>'+columns.map(c=>'<th>'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+items.map(item=>'<tr>'+columns.map(c=>'<td>'+esc(typeof c.value==='function'?c.value(item):item[c.key])+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+ function snapDetails(title,items,columns){return '<details class="snap-section"><summary>'+esc(title)+' · '+(items?.length||0)+'</summary>'+snapTable(items,columns)+'</details>'}
+ function renderPlanet(planet){const resources=['iron','titanium','uranium','crystal','fuel','food','credits','energy'];const resourceCards=resources.map(key=>'<div class="snap-card"><small>'+esc(({iron:'Hierro',titanium:'Titanio',uranium:'Uranio',crystal:'Cristal',fuel:'Combustible',food:'Alimentos',credits:'Créditos',energy:'Energía'})[key])+'</small><b>'+esc(Number(planet[key]||0).toLocaleString('es-AR'))+'</b></div>').join('');return '<section class="snap-section"><h3 style="margin:0 0 8px">'+esc(planet.name)+(planet.isMainPlanet?' · Capital principal':'')+'</h3><div class="snap-muted">'+esc(planet.planetType)+' · '+esc(planet.size)+' · Habitabilidad '+esc(planet.habitability)+' · Población '+esc(planet.population)+' · Trabajadores '+esc(planet.workers)+'</div><div class="snap-grid" style="margin-top:9px">'+resourceCards+'</div>'+snapDetails('Edificios',planet.buildings,[{label:'Edificio',key:'type'},{label:'Nivel',key:'level'},{label:'ID',key:'id'}])+snapDetails('Flota estacionada',planet.ships,[{label:'Nave',key:'shipType'},{label:'Cantidad',key:'quantity'}])+snapDetails('Construcciones',planet.constructionJobs,[{label:'Edificio',key:'buildingType'},{label:'Nivel objetivo',key:'targetLevel'},{label:'Estado',key:'status'},{label:'Finalización',value:x=>x.completesAt?new Date(x.completesAt).toLocaleString('es-AR'):'—'}])+snapDetails('Investigaciones en curso e históricas',planet.researchJobs,[{label:'Tecnología',key:'technologyId'},{label:'Nivel objetivo',key:'targetLevel'},{label:'Estado',key:'status'}])+'</section>'}
+ function renderSnapshot(data){const p=data.player||{};const planets=[...(p.mainPlanet?[p.mainPlanet]:[]),...(p.ownedPlanets||[])];const sections=[['Progreso tecnológico',p.researchProgress,[{label:'Tecnología',key:'technologyId'},{label:'Nivel',key:'level'}]],['Investigaciones',p.researchJobs,[{label:'Tecnología',key:'technologyId'},{label:'Nivel objetivo',key:'targetLevel'},{label:'Estado',key:'status'}]],['Flota general',p.ships,[{label:'Nave',key:'shipType'},{label:'Cantidad',key:'quantity'},{label:'Planeta',value:x=>x.planet?.name||x.planetId}]],['Expediciones',p.fleetMissions,[{label:'Tipo',key:'missionType'},{label:'Estado',key:'status'},{label:'Destino',value:x=>x.targetPlanet?.name||x.targetSystem?.name||'—'}]],['Descubrimientos',p.discoveries,[{label:'Sistema',value:x=>x.system?.name||x.systemId},{label:'Fecha',value:x=>x.createdAt?new Date(x.createdAt).toLocaleString('es-AR'):'—'}]],['Planetas descubiertos',p.planetDiscoveries,[{label:'Planeta',value:x=>x.planet?.name||x.planetId},{label:'Tipo',value:x=>x.planet?.planetType||'—'}]],['Movimientos de flota',p.fleetMovements,[{label:'Origen',value:x=>x.originPlanet?.name||'—'},{label:'Destino',value:x=>x.targetPlanet?.name||'—'},{label:'Estado',key:'status'}]],['Rutas hiperespaciales',p.hyperlanes,[{label:'Desde',value:x=>x.fromSystem?.name||'—'},{label:'Hasta',value:x=>x.toSystem?.name||'—'}]],['Bonificaciones de prueba',p.testGrants,[{label:'ID',key:'id'},{label:'Fecha',value:x=>x.createdAt?new Date(x.createdAt).toLocaleString('es-AR'):'—'}]],['Informes de combate',data.battleReports,[{label:'Resultado',key:'result'},{label:'Atacante',key:'attackerPlayerId'},{label:'Defensor',key:'defenderPlayerId'},{label:'Fecha',value:x=>x.createdAt?new Date(x.createdAt).toLocaleString('es-AR'):'—'}]]];$("player-snapshot").innerHTML='<div class="snap-grid"><div class="snap-card"><small>Comandante</small><b>'+esc(p.commanderName)+'</b></div><div class="snap-card"><small>Planetas</small><b>'+planets.length+'</b></div><div class="snap-card"><small>Antigüedad</small><b>'+esc(p.createdAt?new Date(p.createdAt).toLocaleDateString('es-AR'):'—')+'</b></div><div class="snap-card"><small>Informes de combate</small><b>'+(data.battleReports?.length||0)+'</b></div></div><div class="snap-muted">ID de jugador: '+esc(p.id)+' · Cuenta Telegram: '+esc(p.telegramId)+'</div><h3 style="margin:4px 0 0">Planetas y economía</h3>'+planets.map(renderPlanet).join('')+sections.map(s=>snapDetails(s[0],s[1],s[2])).join('')+'</div>'}
+ $("player-load").addEventListener("click",async()=>{try{const data=await api("/players/"+encodeURIComponent($("player-select").value)+"/snapshot");renderSnapshot(data);say("Partida cargada en ficha administrativa organizada por secciones.");}catch(e){say(e.message,true)}});
+ $("model").addEventListener("change",()=>loadRecords().catch(e=>say(e.message,true)));
+ $("refresh").addEventListener("click",()=>loadRecords().then(()=>say("Registros actualizados.")).catch(e=>say(e.message,true)));
+ $("new").addEventListener("click",()=>{selectedId=null;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));$("editor").value="{}";$("editor-title").textContent="Nuevo registro · completá los campos requeridos";});
+ async function confirmAction(operation,data){const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const accepted=window.prompt("SEGUNDA CONFIRMACIÓN\nEntidad: "+selectedModel+"\nOperación: "+operation+"\nVence: "+new Date(challenge.expiresAt).toLocaleTimeString()+"\nEscribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
+ $("save").addEventListener("click",async()=>{try{const raw=JSON.parse($("editor").value);if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("El editor debe contener un objeto JSON.");if(selectedId)delete raw[models.find(m=>m.name===selectedModel).idField];await confirmAction(selectedId?"update":"create",raw)}catch(e){say(e.message,true)}});
+ $("delete").addEventListener("click",async()=>{if(!selectedId){say("Seleccioná un registro para eliminar.",true);return}try{await confirmAction("delete",null)}catch(e){say(e.message,true)}});
+ async function loadAudit(){const data=await api("/audit");$("audit").innerHTML=data.records.length?data.records.map(item=>'<div class="audit"><b>'+escapeHtml(item.operation.toUpperCase())+' · '+escapeHtml(item.modelName)+'</b> · '+escapeHtml(item.recordId||"nuevo")+'<br>'+escapeHtml(item.reason)+'<br><span class="muted">Admin '+escapeHtml(item.adminTelegramId)+' · '+escapeHtml(new Date(item.createdAt).toLocaleString("es-AR"))+'</span></div>').join(""):'Sin operaciones registradas.'}
+ $("audit-refresh").addEventListener("click",()=>loadAudit().catch(e=>say(e.message,true)));
+ boot();
+})();
+</script></body></html>`;

@@ -10,10 +10,22 @@ datasource db {
 model Player {
   id            String   @id @default(cuid())
   telegramId    String?  @unique
+  legacyClaimTokenHash String?
+  legacyClaimExpiresAt DateTime?
   commanderName String
   createdAt     DateTime @default(now())
   mainPlanet    Planet?  @relation("MainPlanet")
   ownedPlanets  Planet[] @relation("PlanetOwner")
+  researchProgress ResearchProgress[]
+  researchJobs ResearchJob[]
+  seasonStandings SeasonStanding[]
+  ships Ship[]
+  fleetMissions FleetMission[]
+  discoveries SystemDiscovery[]
+  planetDiscoveries PlanetDiscovery[]
+  testGrants TestGrant[]
+  fleetMovements FleetMovement[]
+  hyperlanes HyperlaneRoute[]
 }
 
 model Sector {
@@ -21,6 +33,9 @@ model Sector {
   number  Int          @unique
   name    String
   systems StarSystem[]
+  x Float @default(0)
+  y Float @default(0)
+  regionType String @default("frontera")
 }
 
 model StarSystem {
@@ -30,6 +45,13 @@ model StarSystem {
   name     String
   sector   Sector   @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   planets  Planet[]
+  fleetMissions FleetMission[]
+  discoveries SystemDiscovery[]
+  x Float @default(0)
+  y Float @default(0)
+  starType String @default("amarilla")
+  hyperlanesFrom HyperlaneRoute[] @relation("HyperlaneFrom")
+  hyperlanesTo HyperlaneRoute[] @relation("HyperlaneTo")
   @@unique([sectorId, number])
 }
 
@@ -47,6 +69,15 @@ model Planet {
   system              StarSystem?       @relation(fields: [systemId], references: [id])
   buildings           Building[]
   constructionJobs    ConstructionJob[]
+  researchJobs        ResearchJob[]
+  ships Ship[]
+  fleetMissions FleetMission[]
+  targetedMissions FleetMission[] @relation("MissionTargetPlanet")
+  fleetDepartures FleetMovement[] @relation("MovementOrigin")
+  fleetArrivals FleetMovement[] @relation("MovementTarget")
+  discoveries PlanetDiscovery[]
+  orbit Int @default(1)
+  habitability Int @default(50)
   iron                BigInt            @default(5000)
   titanium            BigInt            @default(2000)
   uranium             BigInt            @default(500)
@@ -83,4 +114,222 @@ model ConstructionJob {
   status       String   @default("building")
   planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
   @@index([planetId, status, completesAt])
+}
+
+
+model ResearchProgress {
+  id           String   @id @default(cuid())
+  playerId     String
+  technologyId String
+  level        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@unique([playerId, technologyId])
+  @@index([playerId])
+}
+
+model ResearchJob {
+  id           String   @id @default(cuid())
+  playerId     String
+  planetId     String
+  technologyId String
+  targetLevel  Int
+  startedAt    DateTime @default(now())
+  completesAt  DateTime
+  status       String   @default("researching")
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@index([playerId, status, completesAt])
+  @@index([planetId, status])
+}
+
+
+model Season {
+  id         String            @id @default(cuid())
+  number     Int               @unique
+  name       String
+  startsAt   DateTime
+  endsAt     DateTime
+  status     String            @default("active")
+  createdAt  DateTime          @default(now())
+  standings  SeasonStanding[]
+  events     GalacticEvent[]
+}
+
+model SeasonStanding {
+  id            String   @id @default(cuid())
+  seasonId      String
+  playerId      String
+  baselineScore BigInt   @default(0)
+  score         BigInt   @default(0)
+  updatedAt     DateTime @updatedAt
+  season        Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  player        Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@unique([seasonId, playerId])
+  @@index([seasonId, score])
+}
+
+model GalacticEvent {
+  id          String   @id @default(cuid())
+  seasonId    String
+  code        String
+  title       String
+  description String
+  startsAt    DateTime
+  endsAt      DateTime
+  status      String   @default("scheduled")
+  createdAt   DateTime @default(now())
+  season      Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  @@unique([seasonId, code])
+  @@index([seasonId, startsAt])
+}
+
+model Ship {
+  id String @id @default(cuid())
+  playerId String
+  planetId String
+  shipType String
+  quantity Int @default(0)
+  updatedAt DateTime @updatedAt
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet Planet @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@unique([playerId, planetId, shipType])
+  @@index([planetId])
+  @@index([playerId])
+}
+
+
+model FleetMission {
+  id             String   @id @default(cuid())
+  playerId       String
+  originPlanetId String
+  targetSystemId String
+  targetPlanetId String?
+  shipType       String
+  quantity       Int
+  distance       Float
+  travelSeconds  Int
+  departedAt     DateTime @default(now())
+  arrivesAt      DateTime
+  returnsAt      DateTime?
+  status         String   @default("outbound")
+  discoveredAt   DateTime?
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  originPlanet   Planet   @relation(fields: [originPlanetId], references: [id], onDelete: Cascade)
+  targetSystem   StarSystem @relation(fields: [targetSystemId], references: [id], onDelete: Cascade)
+  targetPlanet   Planet? @relation("MissionTargetPlanet", fields: [targetPlanetId], references: [id], onDelete: SetNull)
+  @@index([playerId, status, arrivesAt])
+}
+
+model SystemDiscovery {
+  id         String   @id @default(cuid())
+  playerId   String
+  systemId   String
+  discoveredAt DateTime @default(now())
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  system     StarSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  @@unique([playerId, systemId])
+}
+
+
+model PlanetDiscovery {
+  id String @id @default(cuid())
+  playerId String
+  planetId String
+  discoveredAt DateTime @default(now())
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  planet Planet @relation(fields: [planetId], references: [id], onDelete: Cascade)
+  @@unique([playerId, planetId])
+  @@index([playerId, discoveredAt])
+}
+
+model TestGrant {
+  id        String   @id
+  playerId  String
+  grantedAt DateTime @default(now())
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  @@index([playerId])
+}
+
+
+model FleetMovement {
+  id             String   @id @default(cuid())
+  playerId       String
+  originPlanetId String
+  targetPlanetId String
+  missionType    String
+  fleet          Json
+  routeSystems   Json?
+  routeLegDistances Json?
+  distance       Float
+  travelSeconds  Int
+  departedAt     DateTime @default(now())
+  arrivesAt      DateTime
+  status         String   @default("outbound")
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  originPlanet   Planet   @relation("MovementOrigin", fields: [originPlanetId], references: [id], onDelete: Cascade)
+  targetPlanet   Planet   @relation("MovementTarget", fields: [targetPlanetId], references: [id], onDelete: Cascade)
+  @@index([playerId, status, arrivesAt])
+}
+
+model BattleReport {
+  id String @id @default(cuid())
+  attackerMovementId String @unique
+  defenderMovementId String
+  attackerPlayerId String
+  defenderPlayerId String
+  targetPlanetId String
+  outcome String
+  attackPower Int
+  defensePower Int
+  attackerLosses Json
+  defenderLosses Json
+  loot Json?
+  attackerSurvivors Json?
+  createdAt DateTime @default(now())
+  @@index([attackerPlayerId, createdAt])
+  @@index([defenderPlayerId, createdAt])
+}
+
+
+model HyperlaneRoute {
+  id           String   @id @default(cuid())
+  playerId     String
+  fromSystemId String
+  toSystemId   String
+  distance     Float
+  createdAt    DateTime @default(now())
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  fromSystem   StarSystem @relation("HyperlaneFrom", fields: [fromSystemId], references: [id], onDelete: Cascade)
+  toSystem     StarSystem @relation("HyperlaneTo", fields: [toSystemId], references: [id], onDelete: Cascade)
+  @@unique([playerId, fromSystemId, toSystemId])
+  @@index([playerId, fromSystemId])
+  @@index([playerId, toSystemId])
+}
+
+
+model AdminActionChallenge {
+  id              String   @id @default(cuid())
+  adminTelegramId String
+  tokenHash       String   @unique
+  actionHash      String
+  payload         Json
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime @default(now())
+  @@index([adminTelegramId, expiresAt])
+}
+
+model AdminAuditLog {
+  id              String   @id @default(cuid())
+  adminTelegramId String
+  operation       String
+  modelName       String
+  recordId        String?
+  reason          String
+  beforeData      Json?
+  afterData       Json?
+  createdAt       DateTime @default(now())
+  @@index([adminTelegramId, createdAt])
+  @@index([modelName, recordId, createdAt])
 }

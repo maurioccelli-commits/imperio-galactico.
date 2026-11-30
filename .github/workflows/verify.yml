@@ -1,0 +1,57 @@
+name: Verify
+
+on:
+  push:
+    branches:
+      - integracion-telegram
+  pull_request:
+    branches:
+      - integracion-telegram
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: imperio
+          POSTGRES_PASSWORD: test_only_password
+          POSTGRES_DB: imperio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U imperio -d imperio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://imperio:test_only_password@localhost:5432/imperio_test?schema=public
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Validate Prisma schema
+        run: npx prisma validate
+
+      - name: Apply schema to disposable PostgreSQL
+        run: npx prisma db push
+
+      - name: Run project test script
+        run: npm test
+
