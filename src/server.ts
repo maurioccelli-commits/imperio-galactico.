@@ -471,32 +471,6 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
 })();
 </script></body></html>`);
 });
-const createPlayerSchema = z.object({ commanderName: z.string().trim().min(3).max(24) });
-
-app.post("/api/dev/players", async (req, res) => {
-  // La creación de jugadores de desarrollo nunca debe estar disponible en producción.
-  if (process.env.NODE_ENV === "production") return res.sendStatus(404);
-  const parsed = createPlayerSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Nombre inválido: debe tener entre 3 y 24 caracteres." });
-  try {
-    const player = await prisma.player.create({
-      data: {
-        commanderName: parsed.data.commanderName,
-        mainPlanet: { create: {
-          name: `Capital de ${parsed.data.commanderName}`,
-          planetType: "terrestre", size: "mediano", isMainPlanet: true,
-          iron: 5000n, titanium: 2000n, uranium: 500n, crystal: 1500n,
-          fuel: 3000n, food: 5000n, credits: 10000n, energy: 1000n
-        } }
-      },
-      include: { mainPlanet: true }
-    });
-    return res.status(201).json(serialize(player));
-  } catch {
-    return res.status(500).json({ error: "No se pudo crear el jugador. Revisá la conexión con PostgreSQL." });
-  }
-});
-
 app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   const parsed = z.string().trim().min(3).max(24).safeParse(req.query.commanderName);
   if (!parsed.success) return res.status(400).json({ error: "Ingresá un nombre de comandante de entre 3 y 24 caracteres." });
