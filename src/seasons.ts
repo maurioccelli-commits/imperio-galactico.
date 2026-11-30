@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { retrySerializableTransaction } from "./fleet-movements.js";
 
 const SEASON_LENGTH_DAYS = 90;
 const DAY = 24 * 60 * 60 * 1000;
@@ -119,35 +120,37 @@ async function seedSeasonEventsOnly(prisma: PrismaClient, seasonId: string, star
 export async function getSeasonOverview(prisma: PrismaClient, playerId: string) {
   const season = await ensureActiveSeason(prisma);
   const now = new Date();
-  const players = await prisma.player.findMany({
-    include: {
-      mainPlanet: { include: { buildings: { select: { level: true } } } },
-      ownedPlanets: { include: { buildings: { select: { level: true } } } },
-      researchProgress: { select: { level: true } }
-    }
-  });
-
-  for (const player of players) {
-    const currentScore = empireScore(player);
-    const standing = await prisma.seasonStanding.upsert({
-      where: { seasonId_playerId: { seasonId: season.id, playerId: player.id } },
-      create: { seasonId: season.id, playerId: player.id, baselineScore: 0n, score: currentScore },
-      update: { score: currentScore }
+  await retrySerializableTransaction(() => prisma.$transaction(async tx => {
+    const players = await tx.player.findMany({
+      include: {
+        mainPlanet: { include: { buildings: { select: { level: true } } } },
+        ownedPlanets: { include: { buildings: { select: { level: true } } } },
+        researchProgress: { select: { level: true } }
+      }
     });
-    const progress = currentScore > standing.baselineScore ? currentScore - standing.baselineScore : 0n;
-    if (progress !== standing.score) {
-      await prisma.seasonStanding.update({ where: { id: standing.id }, data: { score: progress } });
-    }
-  }
 
-  await prisma.galacticEvent.updateMany({
-    where: { seasonId: season.id, startsAt: { lte: now }, endsAt: { gt: now }, status: { not: "active" } },
-    data: { status: "active" }
-  });
-  await prisma.galacticEvent.updateMany({
-    where: { seasonId: season.id, endsAt: { lte: now }, status: { not: "completed" } },
-    data: { status: "completed" }
-  });
+    for (const player of players) {
+      const currentScore = empireScore(player);
+      const standing = await tx.seasonStanding.upsert({
+        where: { seasonId_playerId: { seasonId: season.id, playerId: player.id } },
+        create: { seasonId: season.id, playerId: player.id, baselineScore: 0n, score: currentScore },
+        update: { score: currentScore }
+      });
+      const progress = currentScore > standing.baselineScore ? currentScore - standing.baselineScore : 0n;
+      if (progress !== standing.score) {
+        await tx.seasonStanding.update({ where: { id: standing.id }, data: { score: progress } });
+      }
+    }
+
+    await tx.galacticEvent.updateMany({
+      where: { seasonId: season.id, startsAt: { lte: now }, endsAt: { gt: now }, status: { not: "active" } },
+      data: { status: "active" }
+    });
+    await tx.galacticEvent.updateMany({
+      where: { seasonId: season.id, endsAt: { lte: now }, status: { not: "completed" } },
+      data: { status: "completed" }
+    });
+  }, { isolationLevel: "Serializable", timeout: 15000 }));
 
   const [standings, myStanding, events] = await Promise.all([
     prisma.seasonStanding.findMany({
