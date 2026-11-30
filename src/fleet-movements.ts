@@ -29,3 +29,15 @@ export async function retrySerializableTransaction<T>(operation: () => Promise<T
     }
   }
 }
+
+export function selectSafeFleetReturnPlanet<T extends { ownerId?: string | null; mainOwnerId?: string | null }>(
+  origin: T | null | undefined,
+  capital: T | null | undefined,
+  playerId: string
+): T | null {
+  const belongsToPlayer = (planet: T | null | undefined) =>
+    !!planet && (planet.ownerId === playerId || planet.mainOwnerId === playerId);
+  if (belongsToPlayer(origin)) return origin!;
+  if (belongsToPlayer(capital)) return capital!;
+  return null;
+}
