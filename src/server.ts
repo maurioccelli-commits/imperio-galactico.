@@ -530,6 +530,37 @@ app.post("/api/galaxy/ships/build",async(req:AuthenticatedRequest,res)=>{
 });
 
 
+async function calculateHyperlaneDistance(playerId:string,fromSystem:{id:string;x:number;y:number},toSystem:{id:string;x:number;y:number},db:any=prisma):Promise<{distance:number;systems:string[]}>{
+ const direct=Math.max(1,Math.hypot(fromSystem.x-toSystem.x,fromSystem.y-toSystem.y));
+ if(fromSystem.id===toSystem.id)return {distance:0,systems:[fromSystem.id]};
+ const routes=await db.hyperlaneRoute.findMany({where:{playerId},include:{fromSystem:{select:{id:true,x:true,y:true}},toSystem:{select:{id:true,x:true,y:true}}}});
+ const graph=new Map<string,Array<{to:string;cost:number}>>();
+ for(const route of routes){
+  if(!graph.has(route.fromSystemId))graph.set(route.fromSystemId,[]);
+  if(!graph.has(route.toSystemId))graph.set(route.toSystemId,[]);
+  const cost=Number(route.distance)*0.45;
+  graph.get(route.fromSystemId)!.push({to:route.toSystemId,cost});
+  graph.get(route.toSystemId)!.push({to:route.fromSystemId,cost});
+ }
+ const distances=new Map<string,number>([[fromSystem.id,0]]),previous=new Map<string,string>(),pending=new Set<string>([fromSystem.id]);
+ while(pending.size){
+  let current:string|undefined;
+  for(const id of pending)if(current===undefined||(distances.get(id)??Infinity)<(distances.get(current)??Infinity))current=id;
+  if(!current)break;
+  pending.delete(current);
+  for(const edge of graph.get(current)??[]){
+   const candidate=(distances.get(current)??Infinity)+edge.cost;
+   if(candidate<(distances.get(edge.to)??Infinity)){distances.set(edge.to,candidate);previous.set(edge.to,current);pending.add(edge.to);}
+  }
+ }
+ const routed=distances.get(toSystem.id);
+ if(routed===undefined||routed>=direct)return {distance:direct,systems:[fromSystem.id,toSystem.id]};
+ const path=[toSystem.id];let cursor=toSystem.id;
+ while(cursor!==fromSystem.id){const parent=previous.get(cursor);if(!parent)break;path.unshift(parent);cursor=parent;}
+ return {distance:routed,systems:path};
+}
+
+
 async function settleFleetMissions(playerId: string) {
  const now=new Date();
  const missions=await prisma.fleetMission.findMany({where:{playerId,status:{in:["outbound","returning"]}}});
@@ -621,7 +652,7 @@ async function settleFleetMovements(playerId: string) {
       for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
       return;
      }
-     const straightDistance=Math.max(1,Math.hypot(home.system.x-meeting.system.x,home.system.y-meeting.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:returnPlayerId,OR:[{fromSystemId:home.system.id,toSystemId:meeting.system.id},{fromSystemId:meeting.system.id,toSystemId:home.system.id}]}});const distance=straightDistance*(lane?0.45:1);
+     const {distance}=await calculateHyperlaneDistance(returnPlayerId,home.system,meeting.system,tx);
      const speed=Math.min(...Object.keys(alive).map(type=>shipCatalog[type]?.speed||60));
      const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
      await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
@@ -741,7 +772,7 @@ app.post("/api/galaxy/interceptions/preview",async(req:AuthenticatedRequest,res)
   if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
   if(!origin?.system)throw new Error("ORIGIN_INVALID");
   for(const [type,qty] of selected){const available=ships.find(s=>s.shipType===type)?.quantity??0;if(available<qty)throw new Error("SHIPS_REQUIRED");}
-  const straightDistance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));const lane=await prisma.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:contact.targetPlanet.system.id},{fromSystemId:contact.targetPlanet.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
+  const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,contact.targetPlanet.system);
   const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
   const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
   const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
@@ -772,7 +803,7 @@ app.post("/api/galaxy/interceptions/launch",async(req:AuthenticatedRequest,res)=
    if(!contact||!contact.targetPlanet?.system)throw new Error("CONTACT_EXPIRED");
    if(!origin?.system)throw new Error("ORIGIN_INVALID");
    for(const [type,qty] of selected)if((ships.find(s=>s.shipType===type)?.quantity??0)<qty)throw new Error("SHIPS_REQUIRED");
-   const straightDistance=Math.max(1,Math.hypot(origin.system.x-contact.targetPlanet.system.x,origin.system.y-contact.targetPlanet.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:contact.targetPlanet.system.id},{fromSystemId:contact.targetPlanet.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
+   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,contact.targetPlanet.system,tx);
    const speed=Math.min(...selected.map(([type])=>shipCatalog[type].speed));
    const quantity=selected.reduce((sum,[,qty])=>sum+qty,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
@@ -899,7 +930,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
    if(origin.id===target.id)throw new Error("SAME_PLANET");
    if(!origin.system||!target.system)throw new Error("SYSTEM_MISSING");
    if(!ships||ships.quantity<parsed.data.quantity)throw new Error("SHIPS_REQUIRED");
-   const straightDistance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:target.system.id},{fromSystemId:target.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
+   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
    const travelSeconds=Math.max(60,Math.ceil(distance/def.speed*3600));
    const fuel=BigInt(Math.ceil(distance*parsed.data.quantity*1.5));
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
@@ -935,7 +966,7 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    for(const [type,qty] of Object.entries(parsed.data.escorts))if(qty>0)fleet[type]=qty;
    for(const [type,qty] of Object.entries(fleet)){const available=await tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}}});if(!available||available.quantity<qty)throw new Error("ESCORTS_REQUIRED");}
    const speed=Math.min(...Object.keys(fleet).map(type=>shipCatalog[type].speed));
-   const straightDistance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));const lane=await tx.hyperlaneRoute.findFirst({where:{playerId:req.playerId!,OR:[{fromSystemId:origin.system.id,toSystemId:target.system.id},{fromSystemId:target.system.id,toSystemId:origin.system.id}]}});const distance=straightDistance*(lane?0.45:1);
+   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
    const total=Object.values(fleet).reduce((a,b)=>a+b,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
    const fuel=BigInt(Math.ceil(distance*total*2));
