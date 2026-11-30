@@ -284,6 +284,8 @@ model BattleReport {
   defensePower Int
   attackerLosses Json
   defenderLosses Json
+  loot Json?
+  attackerSurvivors Json?
   createdAt DateTime @default(now())
   @@index([attackerPlayerId, createdAt])
   @@index([defenderPlayerId, createdAt])
