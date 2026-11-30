@@ -146,3 +146,21 @@ test("admin challenge requires the matching unexpired Telegram one-time code", (
   assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), null);
   assert.equal(validateAdminChallenge(makeChallenge({ secondFactorAttempts: 5 }), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), "CONFIRMATION_INVALID");
 });
+
+
+import { adminPrepareErrorMessage } from "../dist/admin-console.js";
+
+test("admin preparation returns safe validation details but hides database internals", () => {
+  assert.equal(
+    adminPrepareErrorMessage(new Error("El campo iron debe ser un entero válido.")),
+    "El campo iron debe ser un entero válido."
+  );
+  assert.equal(
+    adminPrepareErrorMessage(new Error("PrismaClientKnownRequestError: database connection string leaked")),
+    "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente."
+  );
+  assert.equal(
+    adminPrepareErrorMessage(new Error("MODEL_NOT_AVAILABLE")),
+    "Modelo no disponible."
+  );
+});
