@@ -723,7 +723,8 @@ async function settleFleetMovements(playerId: string) {
     }
     const garrison=await tx.ship.findMany({where:{playerId:defenderPlayerId,planetId:target.id}});
     const defenderFleet=Object.fromEntries(garrison.filter(ship=>ship.quantity>0).map(ship=>[ship.shipType,ship.quantity]));
-    const survivingCargo=Object.entries(fleet).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.cargo||0)*(Number(qty)||0),0);
+    const preBattle=resolveFleetBattle(fleet,defenderFleet,shipCatalog);
+    const survivingCargo=Object.entries(preBattle.attacker.survivors).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.cargo||0)*(Number(qty)||0),0);
     const raid=resolvePirateRaid(fleet,defenderFleet,shipCatalog,{
      iron:settledTarget.iron,titanium:settledTarget.titanium,uranium:settledTarget.uranium,
      crystal:settledTarget.crystal,fuel:settledTarget.fuel,food:settledTarget.food,
