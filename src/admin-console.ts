@@ -45,7 +45,7 @@ function parseScalar(field: any, value: any): any {
     return value;
   }
   if (field.type === "BigInt") {
-    if (!(typeof value === "string" && /^-?\\d+$/.test(value)) && !(typeof value === "number" && Number.isSafeInteger(value))) {
+    if (!(typeof value === "string" && /^-?\d+$/.test(value)) && !(typeof value === "number" && Number.isSafeInteger(value))) {
       throw new Error("El campo " + field.name + " debe ser un entero válido.");
     }
     return BigInt(value);
