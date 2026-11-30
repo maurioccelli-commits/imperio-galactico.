@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, canonicalJson, parseAdminData } from "../dist/admin-console.js";
+import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency } from "../dist/admin-console.js";
 
 test("administrator confirmation hashes are independent of JSON key ordering", () => {
   assert.equal(
@@ -162,5 +162,34 @@ test("admin preparation returns safe validation details but hides database inter
   assert.equal(
     adminPrepareErrorMessage(new Error("MODEL_NOT_AVAILABLE")),
     "Modelo no disponible."
+  );
+});
+
+test("admin editor rejects ships, missions, movements and research assigned to another player's planet", async () => {
+  const client = { planet: { findUnique: async ({ where }) => ({ ownerId: where.id === "owned-planet" ? "player-a" : null }) } };
+  for (const [model, data] of [
+    ["Ship", { playerId: "player-b", planetId: "owned-planet" }],
+    ["FleetMission", { playerId: "player-b", originPlanetId: "owned-planet" }],
+    ["FleetMovement", { playerId: "player-b", originPlanetId: "owned-planet" }],
+    ["ResearchJob", { playerId: "player-b", planetId: "owned-planet" }]
+  ]) {
+    await assert.rejects(validateAdminOwnershipConsistency(client, model, data), /debe ser el propietario/);
+  }
+});
+
+test("admin editor validates merged ownership when only one side of a relation changes", async () => {
+  const client = { planet: { findUnique: async () => ({ ownerId: "player-a" }) } };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "Ship", { playerId: "player-b" }, { playerId: "player-a", planetId: "owned-planet" }),
+    /debe ser el propietario/
+  );
+  await validateAdminOwnershipConsistency(client, "Ship", { playerId: "player-a" }, { playerId: "player-a", planetId: "owned-planet" });
+});
+
+test("admin editor rejects ownership records pointing to missing planets", async () => {
+  const client = { planet: { findUnique: async () => null } };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "FleetMovement", { playerId: "player-a", originPlanetId: "missing" }),
+    /no existe/
   );
 });
