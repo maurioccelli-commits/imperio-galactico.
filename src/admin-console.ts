@@ -148,6 +148,58 @@ export function validateAdminChallenge(
   return phrase === requiredPhrase ? null : "CONFIRMATION_PHRASE";
 }
 
+export async function executeAdminAction(client: any, token: string, adminTelegramId: string, phrase: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("CONFIRMATION_INVALID");
+  return client.$transaction(async (tx: any) => {
+    const now = new Date();
+    const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
+    const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase, now);
+    if (challengeFailure) throw new Error(challengeFailure);
+    if (!challenge) throw new Error("CONFIRMATION_INVALID");
+    const payload = challenge.payload as any;
+    const consumed = await tx.adminActionChallenge.updateMany({
+      where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now }
+    });
+    if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
+
+    const model = adminModel(payload.model);
+    const idField = idFieldFor(model);
+    const delegate = delegateFor(tx, model.name);
+    let before: any = null;
+    let after: any = null;
+    let recordId: string | null = payload.recordId ?? null;
+    if (payload.operation === "create") {
+      const data = parseAdminData(model, payload.data, "create");
+      after = await delegate.create({ data });
+      recordId = String(after[idField.name]);
+    } else {
+      before = await delegate.findUnique({ where: { [idField.name]: payload.recordId } });
+      if (!before) throw new Error("RECORD_NOT_FOUND");
+      if (payload.operation === "update") {
+        const data = parseAdminData(model, payload.data, "update");
+        after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
+      } else if (payload.operation === "delete") {
+        await delegate.delete({ where: { [idField.name]: payload.recordId } });
+      } else {
+        throw new Error("INVALID_ADMIN_OPERATION");
+      }
+    }
+    await tx.adminAuditLog.create({
+      data: {
+        adminTelegramId,
+        operation: payload.operation,
+        modelName: model.name,
+        recordId,
+        reason: payload.reason,
+        beforeData: before === null ? Prisma.DbNull : adminSafe(before),
+        afterData: after === null ? Prisma.DbNull : adminSafe(after)
+      }
+    });
+    return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
+}
+
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const configured = (process.env.ADMIN_TELEGRAM_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   if (configured.length === 0) return res.status(503).json({ error: "La lista de administradores no está configurada en el servidor." });
@@ -315,52 +367,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
   const phrase = typeof req.body?.confirmation === "string" ? req.body.confirmation : "";
   if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ error: "Confirmación inválida o vencida." });
   try {
-    const result = await prisma.$transaction(async tx => {
-      const challenge = await tx.adminActionChallenge.findUnique({ where: { tokenHash: sha256(token) } });
-      const adminTelegramId = String(req.telegramUser!.id);
-      const challengeFailure = validateAdminChallenge(challenge, adminTelegramId, phrase);
-      if (challengeFailure) throw new Error(challengeFailure);
-      if (!challenge) throw new Error("CONFIRMATION_INVALID");
-      const payload = challenge.payload as any;
-      const consumed = await tx.adminActionChallenge.updateMany({
-        where: { id: challenge.id, adminTelegramId, usedAt: null, expiresAt: { gt: new Date() } },
-        data: { usedAt: new Date() }
-      });
-      if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
-
-      const model = adminModel(payload.model);
-      const idField = idFieldFor(model);
-      const delegate = delegateFor(tx, model.name);
-      let before: any = null;
-      let after: any = null;
-      let recordId: string | null = payload.recordId ?? null;
-      if (payload.operation === "create") {
-        const data = parseAdminData(model, payload.data, "create");
-        after = await delegate.create({ data });
-        recordId = String(after[idField.name]);
-      } else {
-        before = await delegate.findUnique({ where: { [idField.name]: payload.recordId } });
-        if (!before) throw new Error("RECORD_NOT_FOUND");
-        if (payload.operation === "update") {
-          const data = parseAdminData(model, payload.data, "update");
-          after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
-        } else {
-          await delegate.delete({ where: { [idField.name]: payload.recordId } });
-        }
-      }
-      await tx.adminAuditLog.create({
-        data: {
-          adminTelegramId,
-          operation: payload.operation,
-          modelName: model.name,
-          recordId,
-          reason: payload.reason,
-          beforeData: before === null ? Prisma.DbNull : adminSafe(before),
-          afterData: after === null ? Prisma.DbNull : adminSafe(after)
-        }
-      });
-      return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
+    const result = await executeAdminAction(prisma, token, String(req.telegramUser!.id), phrase);
     res.json({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
