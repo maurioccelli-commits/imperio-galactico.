@@ -14,6 +14,7 @@ import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
 import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaid } from "./pirate-raid.js";
+import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
 
 const app = express();
@@ -845,7 +846,7 @@ async function ensurePirateFleetContact(playerId:string) {
    tx.researchProgress.findMany({where:{playerId},select:{level:true}})
   ]);
   const progressScore=pirateProgressScore({
-   ships:Object.fromEntries(ownedShips.map(ship=>[ship.shipType,ship.quantity])),
+   ships:aggregatePirateShipCounts(ownedShips),
    planetBuildingLevels:ownedPlanets.map(planet=>planet.buildings.reduce((sum,building)=>sum+building.level,0)),
    researchLevels:research.map(item=>item.level)
   },shipCatalog);
