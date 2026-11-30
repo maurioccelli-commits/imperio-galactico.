@@ -12,7 +12,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -663,7 +663,7 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
 async function settleFleetMovements(playerId: string) {
  const due=await prisma.fleetMovement.findMany({where:{playerId,status:"outbound",arrivesAt:{lte:new Date()}}});
  for(const movement of due){
-  await prisma.$transaction(async tx=>{
+  await retrySerializableTransaction(()=>prisma.$transaction(async tx=>{
    const current=await tx.fleetMovement.findUnique({where:{id:movement.id}});
    if(!current||!isFleetMovementDue(current.status,current.arrivesAt,new Date()))return;
    const fleet=(current.fleet||{}) as Record<string,number>;
@@ -790,7 +790,7 @@ async function settleFleetMovements(playerId: string) {
     return;
    }
    await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
-  },{isolationLevel:"Serializable",timeout:15000});
+  },{isolationLevel:"Serializable",timeout:15000}));
  }
 }
 
