@@ -53,6 +53,8 @@ function makeChallenge(overrides = {}) {
     adminTelegramId: "1001",
     usedAt: null,
     expiresAt: new Date("2026-11-30T20:05:00.000Z"),
+    secondFactorCodeHash: createHash("sha256").update("a1b2c3d4e5f6").digest("hex"),
+    secondFactorExpiresAt: new Date("2026-11-30T20:05:00.000Z"),
     payload,
     actionHash: createHash("sha256").update(canonical).digest("hex"),
     ...overrides
@@ -61,21 +63,21 @@ function makeChallenge(overrides = {}) {
 
 test("admin challenge accepts only the matching administrator and confirmation phrase", () => {
   const challenge = makeChallenge();
-  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), null);
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")), null);
 });
 
 test("admin challenge rejects use by a different administrator", () => {
   assert.equal(
-    validateAdminChallenge(makeChallenge(), "2002", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")),
+    validateAdminChallenge(makeChallenge(), "2002", "CONFIRMAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")),
     "CONFIRMATION_INVALID"
   );
 });
 
 test("admin challenge rejects expired and already consumed confirmations", () => {
   const now = new Date("2026-11-30T20:06:00.000Z");
-  assert.equal(validateAdminChallenge(makeChallenge(), "1001", "CONFIRMAR", now), "CONFIRMATION_INVALID");
+  assert.equal(validateAdminChallenge(makeChallenge(), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), "CONFIRMATION_INVALID");
   assert.equal(
-    validateAdminChallenge(makeChallenge({ usedAt: new Date("2026-11-30T20:01:00.000Z") }), "1001", "CONFIRMAR", now),
+    validateAdminChallenge(makeChallenge({ usedAt: new Date("2026-11-30T20:01:00.000Z") }), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now),
     "CONFIRMATION_INVALID"
   );
 });
@@ -83,11 +85,11 @@ test("admin challenge rejects expired and already consumed confirmations", () =>
 test("admin challenge rejects tampered payloads and incorrect confirmation phrases", () => {
   const tampered = makeChallenge({ payload: { operation: "delete", model: "Planet", recordId: "planet-test" } });
   assert.equal(
-    validateAdminChallenge(tampered, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")),
+    validateAdminChallenge(tampered, "1001", "ELIMINAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")),
     "CONFIRMATION_INVALID"
   );
   assert.equal(
-    validateAdminChallenge(makeChallenge(), "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")),
+    validateAdminChallenge(makeChallenge(), "1001", "ELIMINAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")),
     "CONFIRMATION_PHRASE"
   );
 });
@@ -98,8 +100,8 @@ test("admin delete challenge requires the explicit ELIMINAR phrase", () => {
     payload,
     actionHash: createHash("sha256").update(canonicalJson(payload)).digest("hex")
   });
-  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), "CONFIRMATION_PHRASE");
-  assert.equal(validateAdminChallenge(challenge, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")), null);
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")), "CONFIRMATION_PHRASE");
+  assert.equal(validateAdminChallenge(challenge, "1001", "ELIMINAR", "a1b2c3d4e5f6", new Date("2026-11-30T20:00:00.000Z")), null);
 });
 
 
@@ -117,4 +119,13 @@ test("admin snapshots recursively redact private keys, seed phrases, session dat
     commanderName: "Comandante",
     nested: [{ visible: "ok" }]
   });
+});
+
+
+test("admin challenge requires the matching unexpired Telegram one-time code", () => {
+  const challenge = makeChallenge();
+  const now = new Date("2026-11-30T20:00:00.000Z");
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "000000000000", now), "SECOND_FACTOR_INVALID");
+  assert.equal(validateAdminChallenge(makeChallenge({ secondFactorExpiresAt: new Date("2026-11-30T19:59:00.000Z") }), "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), "SECOND_FACTOR_INVALID");
+  assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", "a1b2c3d4e5f6", now), null);
 });
