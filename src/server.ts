@@ -14,7 +14,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -703,7 +703,7 @@ async function settleFleetMovements(playerId: string) {
    if(current.missionType==="intercept"){
     const targetMovementId=String((fleet as any)._targetMovementId||"");
     const attackingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0)) as Record<string,number>;
-    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
+    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound"},include:{player:true}}):null;
     const findSafeHome=async(returnPlayerId:string,homePlanetId:string)=>{
      const [origin,capital]=await Promise.all([
       tx.planet.findFirst({where:{id:homePlanetId,OR:[{ownerId:returnPlayerId},{mainOwnerId:returnPlayerId}]},include:{system:true}}),
@@ -729,7 +729,7 @@ async function settleFleetMovements(playerId: string) {
      await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:home.id,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
      return true;
     };
-    if(!defender){
+    if(!defender || !isInterceptEligible(defender.status,defender.arrivesAt,current.arrivesAt)){
      if(!await findSafeHome(playerId,current.originPlanetId))return;
      await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
