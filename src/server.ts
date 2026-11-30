@@ -12,6 +12,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
+import { fleetMovementFuelCost, isFleetMovementDue } from "./fleet-movements.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -657,7 +658,7 @@ async function settleFleetMovements(playerId: string) {
  for(const movement of due){
   await prisma.$transaction(async tx=>{
    const current=await tx.fleetMovement.findUnique({where:{id:movement.id}});
-   if(!current||current.status!=="outbound"||current.arrivesAt>new Date())return;
+   if(!current||!isFleetMovementDue(current.status,current.arrivesAt,new Date()))return;
    const fleet=(current.fleet||{}) as Record<string,number>;
    const target=await tx.planet.findUnique({where:{id:current.targetPlanetId}});
    if(!target){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
@@ -986,7 +987,7 @@ app.post("/api/galaxy/move",async(req:AuthenticatedRequest,res)=>{
    if(!ships||ships.quantity<parsed.data.quantity)throw new Error("SHIPS_REQUIRED");
    const {distance,systems,legDistances}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx)
    const travelSeconds=Math.max(60,Math.ceil(distance/def.speed*3600));
-   const fuel=BigInt(Math.ceil(distance*parsed.data.quantity*1.5));
+   const fuel=fleetMovementFuelCost(distance,parsed.data.quantity);
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
    await tx.ship.update({where:{id:ships.id},data:{quantity:{decrement:parsed.data.quantity}}});
    await tx.planet.update({where:{id:origin.id},data:{fuel:{decrement:fuel}}});
