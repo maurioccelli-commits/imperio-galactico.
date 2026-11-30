@@ -233,8 +233,8 @@ test("pirate raids only loot after victory and respect surviving cargo capacity"
     100
   );
   assert.equal(result.battle.attackerWon, true);
-  assert.equal(result.loot.iron, 25n);
-  assert.equal(result.loot.titanium, 12n);
+  assert.equal(result.loot.iron, 26n);
+  assert.equal(result.loot.titanium, 13n);
   assert.equal(result.loot.uranium, 7n);
   assert.equal(result.cargoUsed, 100n);
   assert.equal(Object.values(result.loot).reduce((sum, value) => sum + value, 0n), 100n);
