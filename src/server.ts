@@ -12,7 +12,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, isFleetMovementDue } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue } from "./fleet-movements.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -675,8 +675,8 @@ async function settleFleetMovements(playerId: string) {
       return;
      }
      const {distance,systems,legDistances}=await calculateHyperlaneDistance(returnPlayerId,meeting.system,home.system,tx)
-     const speed=Math.min(...Object.keys(alive).map(type=>shipCatalog[type]?.speed||60));
-     const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
+     const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
+     const travelSeconds=fleetReturnTravelSeconds(distance,speeds);
      await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
     };
     if(!defender){
