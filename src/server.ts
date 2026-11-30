@@ -718,34 +718,47 @@ async function settleFleetMovements(playerId: string) {
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    } else if(current.missionType==="pirate_raid"){
     const defenderPlayerId=target.mainOwnerId||target.ownerId;
-    if(!defenderPlayerId||defenderPlayerId===playerId){
-     const [home,meeting]=await Promise.all([
-      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
-      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
-     ]);
-     if(home?.system&&meeting?.system){
+    // Toda flota pirata que sobreviva debe volver a su origen, incluso si el
+    // planeta cambió de dueño o alguno de los sistemas ya no está disponible.
+    const returnPirateFleet=async(survivors:Record<string,number>)=>{
+     const alive=Object.fromEntries(Object.entries(survivors).filter(([,qty])=>Number(qty)>0));
+     if(!Object.keys(alive).length)return;
+     const home=await tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}});
+     if(!home)return;
+     const meeting=await tx.planet.findUnique({where:{id:target.id},include:{system:true}});
+     if(home.system&&meeting?.system){
       const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
-      const speeds=Object.keys(fleet).map(type=>shipCatalog[type]?.speed||60);
+      const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
       await tx.fleetMovement.create({data:{
        playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",
-       fleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+       fleet:alive,routeSystems:route.systems,routeLegDistances:route.legDistances,
        distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
       }});
+      return;
      }
+     for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({
+      where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},
+      create:{playerId,planetId:home.id,shipType:type,quantity:qty},
+      update:{quantity:{increment:qty}}
+     });
+    };
+    if(!defenderPlayerId||defenderPlayerId===playerId){
+     await returnPirateFleet(fleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
      return;
     }
     const settledTarget=await settlePlanetEconomy(tx,target.id);
     if(!settledTarget){
+     await returnPirateFleet(fleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
      return;
     }
     const garrison=await tx.ship.findMany({where:{playerId:defenderPlayerId,planetId:target.id}});
     const defenderFleet=Object.fromEntries(garrison.filter(ship=>ship.quantity>0).map(ship=>[ship.shipType,ship.quantity]));
-    const preBattle=resolveFleetBattle(fleet,defenderFleet,shipCatalog);
-    const survivingCargo=Object.entries(preBattle.attacker.survivors).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.cargo||0)*(Number(qty)||0),0);
-    const raid=resolvePirateRaidFromBattle(preBattle,{
+    const battle=resolveFleetBattle(fleet,defenderFleet,shipCatalog);
+    const survivingCargo=Object.entries(battle.attacker.survivors).reduce((sum,[type,qty])=>sum+(shipCatalog[type]?.cargo||0)*(Number(qty)||0),0);
+    const raid=resolvePirateRaidFromBattle(battle,{
      iron:settledTarget.iron,titanium:settledTarget.titanium,uranium:settledTarget.uranium,
      crystal:settledTarget.crystal,fuel:settledTarget.fuel,food:settledTarget.food,
      credits:settledTarget.credits,energy:settledTarget.energy
@@ -768,29 +781,7 @@ async function settleFleetMovements(playerId: string) {
      loot:Object.fromEntries(Object.entries(raid.loot).map(([key,value])=>[key,value.toString()])),
      attackerSurvivors:raid.battle.attacker.survivors
     }});
-    const survivors=Object.fromEntries(Object.entries(raid.battle.attacker.survivors).filter(([,qty])=>Number(qty)>0));
-    if(Object.keys(survivors).length){
-     const [home,meeting]=await Promise.all([
-      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
-      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
-     ]);
-     if(home?.system&&meeting?.system){
-      const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
-      const speeds=Object.keys(survivors).map(type=>shipCatalog[type]?.speed||60);
-      const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
-      await tx.fleetMovement.create({data:{
-       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",
-       fleet:survivors,routeSystems:route.systems,routeLegDistances:route.legDistances,
-       distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
-      }});
-     }else{
-      for(const [type,qty] of Object.entries(survivors))await tx.ship.upsert({
-       where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},
-       create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},
-       update:{quantity:{increment:qty}}
-      });
-     }
-    }
+    await returnPirateFleet(raid.battle.attacker.survivors);
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
    } else if(shouldTransferFleetOnArrival(current.missionType)){
     for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
