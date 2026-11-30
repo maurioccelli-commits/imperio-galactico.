@@ -196,7 +196,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         afterData: after === null ? Prisma.DbNull : adminSafe(after)
       }
     });
-    return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
+    return { operation: payload.operation, model: model.name, recordId, record: after ? adminSafe(after) : null };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
 }
 
