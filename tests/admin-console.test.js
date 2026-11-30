@@ -101,3 +101,19 @@ test("admin delete challenge requires the explicit ELIMINAR phrase", () => {
   assert.equal(validateAdminChallenge(challenge, "1001", "CONFIRMAR", new Date("2026-11-30T20:00:00.000Z")), "CONFIRMATION_PHRASE");
   assert.equal(validateAdminChallenge(challenge, "1001", "ELIMINAR", new Date("2026-11-30T20:00:00.000Z")), null);
 });
+
+
+test("credential redaction applies recursively to nested objects and arrays", () => {
+  const safe = adminSafe({
+    commanderName: "Comandante",
+    nested: {
+      accessToken: "hidden",
+      profile: [{ apiKey: "hidden", label: "visible" }],
+      credentials: { password: "hidden" }
+    }
+  });
+  assert.deepEqual(safe, {
+    commanderName: "Comandante",
+    nested: { profile: [{ label: "visible" }] }
+  });
+});
