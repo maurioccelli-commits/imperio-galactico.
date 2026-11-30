@@ -105,6 +105,22 @@ test("admin delete challenge requires the explicit ELIMINAR phrase", () => {
 });
 
 
+test("successful admin action response uses the same recursive redaction as snapshots and audit", () => {
+  const safe = adminSafe({
+    id: "record-1",
+    commanderName: "Comandante",
+    privateKey: "must-not-leak",
+    settings: { apiKey: "must-not-leak", visible: true },
+    nested: [{ authorization: "must-not-leak", value: 7 }]
+  });
+  assert.deepEqual(safe, {
+    id: "record-1",
+    commanderName: "Comandante",
+    settings: { visible: true },
+    nested: [{ value: 7 }]
+  });
+});
+
 test("admin snapshots recursively redact private keys, seed phrases, session data and Telegram init data", () => {
   const safe = adminSafe({
     commanderName: "Comandante",
