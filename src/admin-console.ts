@@ -140,9 +140,12 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
   const playerId = merged[rule.player];
   const planetId = merged[rule.planet];
   if (typeof playerId !== "string" || typeof planetId !== "string") throw new Error("La " + rule.label + " debe tener un jugador y un planeta de origen válidos.");
-  const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true } });
+  const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true, mainOwnerId: true } });
   if (!planet) throw new Error("El planeta de origen de la " + rule.label + " no existe.");
-  if (planet.ownerId !== playerId) throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+  // The capital is owned through mainOwnerId; colonies use ownerId.
+  if (planet.ownerId !== playerId && planet.mainOwnerId !== playerId) {
+    throw new Error("El jugador de la " + rule.label + " debe ser el propietario del planeta de origen.");
+  }
 }
 export function canonicalJson(value: any): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
