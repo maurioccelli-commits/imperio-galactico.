@@ -21,6 +21,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add package-lock.json
           git diff --cached --quiet || (git commit -m 'Synchronize lockfile with safe Prisma dependency overrides' && git push)
+      - name: Verify reproducible clean install
+        run: npm ci --no-audit --no-fund
       - name: Upload resolved package lock for review
         uses: actions/upload-artifact@v4
         with:
