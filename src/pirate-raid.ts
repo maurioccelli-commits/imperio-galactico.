@@ -16,14 +16,11 @@ export interface PirateRaidResult {
  * A victorious raid requests up to 10% of each resource. If the total exceeds
  * surviving cargo capacity, the available hold is shared proportionally.
  */
-export function resolvePirateRaid(
-  attackerFleet: FleetComposition,
-  defenderFleet: FleetComposition,
-  shipStats: Parameters<typeof resolveFleetBattle>[2],
+export function resolvePirateRaidFromBattle(
+  battle: ReturnType<typeof resolveFleetBattle>,
   resources: Record<PirateResource, bigint>,
   cargoCapacity: number
 ): PirateRaidResult {
-  const battle = resolveFleetBattle(attackerFleet, defenderFleet, shipStats);
   const loot = Object.fromEntries(pirateLootResources.map(key => [key, 0n])) as Record<PirateResource, bigint>;
   const capacity = BigInt(Math.max(0, Math.floor(Number.isFinite(cargoCapacity) ? cargoCapacity : 0)));
 
@@ -53,6 +50,18 @@ export function resolvePirateRaid(
 
   const cargoUsed = pirateLootResources.reduce((sum, key) => sum + loot[key], 0n);
   return { battle, loot, cargoUsed };
+}
+
+/** Resolves a raid in one step for callers that do not already have a battle result. */
+export function resolvePirateRaid(
+  attackerFleet: FleetComposition,
+  defenderFleet: FleetComposition,
+  shipStats: Parameters<typeof resolveFleetBattle>[2],
+  resources: Record<PirateResource, bigint>,
+  cargoCapacity: number
+): PirateRaidResult {
+  const battle = resolveFleetBattle(attackerFleet, defenderFleet, shipStats);
+  return resolvePirateRaidFromBattle(battle, resources, cargoCapacity);
 }
 
 export function isPirateRaidCooldownActive(
