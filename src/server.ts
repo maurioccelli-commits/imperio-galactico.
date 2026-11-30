@@ -1195,6 +1195,13 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
 
   try {
     const job = await retrySerializableTransaction(() => prisma.$transaction(async tx => {
+      // La propiedad se revalida dentro de la transacción que descuenta recursos
+      // y crea el trabajo; la comprobación previa por sí sola permite una carrera.
+      const ownedPlanet = await tx.planet.findFirst({
+        where: { id: planetId, OR: [{ ownerId: req.playerId! }, { mainOwnerId: req.playerId! }] },
+        select: { id: true }
+      });
+      if (!ownedPlanet) throw new Error("PLANET_FORBIDDEN");
       const planet = await settlePlanetEconomy(tx, planetId);
       if (!planet) throw new Error("PLANET_NOT_FOUND");
 
@@ -1246,13 +1253,14 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     const errors: Record<string, string> = {
+      PLANET_FORBIDDEN: "El planeta ya no pertenece a tu imperio.",
       PLANET_NOT_FOUND: "Planeta no encontrado.",
       SAME_BUILDING_QUEUED: "Ya hay una mejora de este edificio en curso.",
       LEVEL_LIMIT: "El edificio alcanzó el nivel máximo de prueba (20).",
       QUEUE_FULL: "La cola admite hasta 2 construcciones simultáneas.",
       INSUFFICIENT_RESOURCES: "No hay recursos suficientes para ese nivel."
     };
-    return res.status(code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción. Si persiste, revisá los logs de Railway." });
+    return res.status(code === "PLANET_FORBIDDEN" ? 403 : code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción. Si persiste, revisá los logs de Railway." });
   }
 });
 
