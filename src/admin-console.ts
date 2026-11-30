@@ -127,6 +127,43 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   return output;
 }
 
+export function validateAdminDomainValues(modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
+  const merged = { ...existing, ...data };
+  const nonNegativeFields: Record<string, string[]> = {
+    Planet: ["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy", "population", "workers"],
+    Ship: ["quantity"],
+    FleetMission: ["quantity", "distance", "travelSeconds"],
+    FleetMovement: ["distance", "travelSeconds"],
+    ResearchProgress: ["level"],
+    ResearchJob: ["targetLevel"],
+    Building: ["level"],
+    ConstructionJob: ["targetLevel"]
+  };
+  for (const field of nonNegativeFields[modelName] ?? []) {
+    const value = merged[field];
+    if (value === undefined || value === null) continue;
+    const valid = typeof value === "bigint" ? value >= 0n :
+      typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+    if (!valid) throw new Error("El campo " + field + " no puede ser negativo ni contener un valor inválido.");
+  }
+  if (modelName === "FleetMission" && merged.quantity !== undefined && merged.quantity < 1) {
+    throw new Error("Una expedición debe contener al menos una nave.");
+  }
+  if (modelName === "FleetMovement" && merged.fleet !== undefined) {
+    const fleet = merged.fleet;
+    if (!fleet || typeof fleet !== "object" || Array.isArray(fleet)) {
+      throw new Error("La composición de la flota debe ser un objeto válido.");
+    }
+    for (const [shipType, quantity] of Object.entries(fleet)) {
+      // Internal metadata (for example, an interception target) is not a ship count.
+      if (shipType.startsWith("_")) continue;
+      if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 0) {
+        throw new Error("La cantidad de cada nave en la flota debe ser un entero no negativo.");
+      }
+    }
+  }
+}
+
 export async function validateAdminOwnershipConsistency(client: any, modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
   if (modelName === "Planet") {
@@ -245,6 +282,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (payload.operation === "create") {
       const data = parseAdminData(model, payload.data, "create");
       await validateAdminOwnershipConsistency(tx, model.name, data);
+      validateAdminDomainValues(model.name, data);
       after = await delegate.create({ data });
       recordId = String(after[idField.name]);
     } else {
@@ -253,6 +291,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       if (payload.operation === "update") {
         const data = parseAdminData(model, payload.data, "update");
         await validateAdminOwnershipConsistency(tx, model.name, data, before);
+        validateAdminDomainValues(model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
       } else if (payload.operation === "delete") {
         await delegate.delete({ where: { [idField.name]: payload.recordId } });
