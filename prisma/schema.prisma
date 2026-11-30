@@ -321,6 +321,7 @@ model AdminActionChallenge {
   usedAt          DateTime?
   createdAt       DateTime @default(now())
   @@index([adminTelegramId, expiresAt])
+  @@index([adminTelegramId, createdAt])
 }
 
 model AdminAuditLog {
