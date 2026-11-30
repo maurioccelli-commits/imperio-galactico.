@@ -185,3 +185,20 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(10.2, { colonizer: 1 }), 21n);
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
+
+import { fleetMovementFuelCost, isFleetMovementDue } from "../dist/fleet-movements.js";
+
+test("normal fleet movement fuel cost preserves the established formula", () => {
+  assert.equal(fleetMovementFuelCost(10, 4), 60n);
+  assert.equal(fleetMovementFuelCost(10.2, 1), 16n);
+  assert.equal(fleetMovementFuelCost(0, 8), 0n);
+});
+
+test("fleet movements settle only once when outbound and due", () => {
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  assert.equal(isFleetMovementDue("outbound", new Date("2026-11-30T11:59:59.000Z"), now), true);
+  assert.equal(isFleetMovementDue("outbound", now, now), true);
+  assert.equal(isFleetMovementDue("outbound", new Date("2026-11-30T12:00:01.000Z"), now), false);
+  assert.equal(isFleetMovementDue("completed", new Date("2026-11-30T11:00:00.000Z"), now), false);
+  assert.equal(isFleetMovementDue("returning", new Date("2026-11-30T11:00:00.000Z"), now), false);
+});
