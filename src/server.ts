@@ -822,21 +822,25 @@ async function ensurePirateFleetContact(playerId:string) {
  if(!target?.system)return;
  await prisma.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:target.id}},create:{playerId,planetId:target.id},update:{}});
  const now=new Date();
- const active=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
- if(active)return;
- const returning=await prisma.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
- if(returning)return;
- const lastRaid=await prisma.fleetMovement.findFirst({
-  where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:{in:["completed","failed"]}},
-  orderBy:{departedAt:"desc"},select:{departedAt:true}
+ await prisma.$transaction(async tx=>{
+  // Serializa la decisión por jugador y planeta: dos solicitudes simultáneas no pueden
+  // observar la misma ausencia de incursión y crear dos flotas piratas.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))`;
+  const active=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
+  if(active)return;
+  const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
+  if(returning)return;
+  const lastRaid=await tx.fleetMovement.findFirst({
+   where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:{in:["completed","failed"]}},
+   orderBy:{departedAt:"desc"},select:{departedAt:true}
+  });
+  if(isPirateRaidCooldownActive(lastRaid?.departedAt??null,now))return;
+  const origin=await tx.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
+  if(!origin?.system)return;
+  const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+  const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
+  await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
  });
- if(isPirateRaidCooldownActive(lastRaid?.departedAt??null,now))return;
- await prisma.fleetMovement.updateMany({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound"},data:{status:"completed"}});
- const origin=await prisma.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
- if(!origin?.system)return;
- const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
- const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
- await prisma.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
 }
 
 app.get("/api/galaxy/contacts",async(req:AuthenticatedRequest,res)=>{
