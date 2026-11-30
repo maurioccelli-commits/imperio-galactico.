@@ -1021,7 +1021,6 @@ app.post("/api/galaxy/colonize",async(req:AuthenticatedRequest,res)=>{
    for(const [type,qty] of Object.entries(fleet)){const available=await tx.ship.findUnique({where:{playerId_planetId_shipType:{playerId:req.playerId!,planetId:origin.id,shipType:type}}});if(!available||available.quantity<qty)throw new Error("ESCORTS_REQUIRED");}
    const speed=Math.min(...Object.keys(fleet).map(type=>shipCatalog[type].speed));
    const {distance,systems,legDistances}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx)
-   const total=Object.values(fleet).reduce((a,b)=>a+b,0);
    const travelSeconds=Math.max(60,Math.ceil(distance/speed*3600));
    const fuel=colonizationFuelCost(distance,fleet);
    if(origin.fuel<fuel)throw new Error("FUEL_REQUIRED");
