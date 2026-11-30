@@ -293,6 +293,7 @@ test("pirate raid cooldown prevents immediate respawns but expires on schedule",
 
 
 import { aggregatePirateShipCounts, buildPirateFleet, pirateProgressScore } from "../dist/pirate-difficulty.js";
+import { seasonProgressScore } from "../dist/seasons.js";
 
 test("pirate difficulty starts with a bounded patrol for a new empire", () => {
   const score = pirateProgressScore({
@@ -397,4 +398,17 @@ test("serializable transaction stops after the configured retry limit", async ()
     throw error;
   }, 2), /serialization conflict/);
   assert.equal(attempts, 2);
+});
+
+
+test("season scoring excludes progress earned before a commander's baseline", () => {
+  assert.equal(seasonProgressScore(1500n, 1500n), 0n);
+  assert.equal(seasonProgressScore(1800n, 1500n), 300n);
+  assert.equal(seasonProgressScore(1200n, 1500n), 0n);
+});
+
+test("new season standings start at zero without crediting existing empire value", () => {
+  const currentEmpireScore = 8750n;
+  const baselineAtFirstRegistration = currentEmpireScore;
+  assert.equal(seasonProgressScore(currentEmpireScore, baselineAtFirstRegistration), 0n);
 });
