@@ -187,7 +187,7 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
@@ -210,6 +210,13 @@ test("interception ordering is based on arrival timestamps, not delayed processi
   assert.equal(isInterceptEligible("outbound", intercept, intercept), false);
   assert.equal(isInterceptEligible("outbound", new Date("2026-11-30T11:59:59.000Z"), intercept), false);
   assert.equal(isInterceptEligible("completed", new Date("2026-11-30T12:10:00.000Z"), intercept), false);
+});
+
+test("stranded fleet retries are deferred instead of being reprocessed on every request", () => {
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  assert.equal(fleetMovementRetryAt(now).toISOString(), "2026-11-30T12:15:00.000Z");
+  assert.equal(fleetMovementRetryAt(now, 3600).toISOString(), "2026-11-30T13:00:00.000Z");
+  assert.equal(fleetMovementRetryAt(now, 0).toISOString(), "2026-11-30T12:01:00.000Z");
 });
 
 test("returning fleets travel at the speed of their slowest surviving ship", () => {
