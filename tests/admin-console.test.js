@@ -222,3 +222,36 @@ test("admin editor rejects a planet owned by neither ownerId nor mainOwnerId", a
     /debe ser el propietario/
   );
 });
+
+
+test("admin editor prevents a planet from having colony and capital owners simultaneously", async () => {
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { ownerId: "player-a", mainOwnerId: "player-b" }),
+    /simultáneamente/
+  );
+  await validateAdminOwnershipConsistency({}, "Planet", { ownerId: "player-a", mainOwnerId: null });
+  await validateAdminOwnershipConsistency({}, "Planet", { ownerId: null, mainOwnerId: "player-a" });
+});
+
+test("admin editor ensures an expedition target planet belongs to its selected target system", async () => {
+  const client = {
+    planet: {
+      findUnique: async ({ where }) => {
+        if (where.id === "origin") return { ownerId: "player-a", mainOwnerId: null };
+        if (where.id === "target") return { systemId: "system-b" };
+        return null;
+      }
+    }
+  };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "FleetMission", {
+      playerId: "player-a", originPlanetId: "origin",
+      targetSystemId: "system-a", targetPlanetId: "target"
+    }),
+    /pertenecer al sistema seleccionado/
+  );
+  await validateAdminOwnershipConsistency(client, "FleetMission", {
+    playerId: "player-a", originPlanetId: "origin",
+    targetSystemId: "system-b", targetPlanetId: "target"
+  });
+});
