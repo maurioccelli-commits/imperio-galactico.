@@ -6,7 +6,7 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
-const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key)/i;
+const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key|private.?key|mnemonic|seed(?:phrase)?|init.?data|authorization|cookie|session)/i;
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
