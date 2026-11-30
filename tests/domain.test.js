@@ -280,7 +280,7 @@ test("pirate raid cooldown prevents immediate respawns but expires on schedule",
 });
 
 
-import { buildPirateFleet, pirateProgressScore } from "../dist/pirate-difficulty.js";
+import { aggregatePirateShipCounts, buildPirateFleet, pirateProgressScore } from "../dist/pirate-difficulty.js";
 
 test("pirate difficulty starts with a bounded patrol for a new empire", () => {
   const score = pirateProgressScore({
@@ -336,4 +336,15 @@ test("pirate fleet scaling is capped and never creates unbounded capital fleets"
   );
   assert.ok(attackPower <= difficulty.targetPower);
   assert.ok(difficulty.targetPower - attackPower < shipCatalog.fighter.attack);
+});
+
+
+test("pirate progress aggregates the same ship type across multiple owned planets", () => {
+  assert.deepEqual(aggregatePirateShipCounts([
+    { shipType: "fighter", quantity: 3 },
+    { shipType: "corvette", quantity: 2 },
+    { shipType: "fighter", quantity: 4 },
+    { shipType: "transport", quantity: 5 },
+    { shipType: "fighter", quantity: -2 }
+  ]), { fighter: 7, corvette: 2, transport: 5 });
 });
