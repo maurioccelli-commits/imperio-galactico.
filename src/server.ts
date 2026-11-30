@@ -820,6 +820,7 @@ async function ensurePirateFleetContact(playerId:string) {
  await settleFleetMovements(pirate.id);
  const target=await prisma.planet.findFirst({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}],systemId:{not:null}},include:{system:true},orderBy:{isMainPlanet:"desc"}});
  if(!target?.system)return;
+ const targetSystem=target.system;
  await prisma.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:target.id}},create:{playerId,planetId:target.id},update:{}});
  const now=new Date();
  await prisma.$transaction(async tx=>{
@@ -837,7 +838,7 @@ async function ensurePirateFleetContact(playerId:string) {
   if(isPirateRaidCooldownActive(lastRaid?.departedAt??null,now))return;
   const origin=await tx.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
   if(!origin?.system)return;
-  const distance=Math.max(1,Math.hypot(origin.system.x-target.system.x,origin.system.y-target.system.y));
+  const distance=Math.max(1,Math.hypot(origin.system.x-targetSystem.x,origin.system.y-targetSystem.y));
   const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
   await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
  });
