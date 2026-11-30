@@ -11,6 +11,7 @@ import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
+import { resolveColonizationArrival } from "./colonization.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -703,13 +704,10 @@ async function settleFleetMovements(playerId: string) {
     return;
    }
    if(current.missionType==="colonize"){
-    if(target.ownerId||target.mainOwnerId||target.habitability<=0){
-     for(const [type,qty] of Object.entries(fleet))if(type!=="colonizer"&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
-     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
-     return;
-    }
-    await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
-    for(const [type,qty] of Object.entries(fleet))if(type!=="colonizer"&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+    const arrival=resolveColonizationArrival(fleet,!(target.ownerId||target.mainOwnerId||target.habitability<=0));
+    if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
+    for(const [type,qty] of Object.entries(arrival.escortsToReturn))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}});
+    if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    } else {
     for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
    }
