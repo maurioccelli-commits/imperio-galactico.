@@ -10,6 +10,14 @@ const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key|private.?k
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
+export function adminPrepareErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "MODEL_NOT_AVAILABLE") return "Modelo no disponible.";
+  if (message === "MODEL_WITHOUT_ID") return "El modelo no tiene un identificador administrable.";
+  if (/^(?:Los datos deben ser un objeto JSON\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
+  return "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente.";
+}
+
 export function adminModel(name: string) {
   const model = modelDefinitions.find(item => item.name === name);
   if (!model || INTERNAL_MODELS.has(name)) throw new Error("MODEL_NOT_AVAILABLE");
@@ -405,12 +413,14 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     }
     res.json({ challenge: token, expiresAt: expiresAt.toISOString(), operation, model: model.name, recordId });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
     if ((error as any)?.code === "P2034") {
       return res.status(429).json({ error: "Otra solicitud de código se procesó al mismo tiempo. Esperá un momento antes de volver a intentarlo." });
     }
-    if (message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
-    res.status(400).json({ error: message || "No se pudo preparar la operación administrativa." });
+    if (error instanceof Error && error.message === "MODEL_NOT_AVAILABLE") {
+      return res.status(404).json({ error: "Modelo no disponible." });
+    }
+    console.error("Admin action preparation failed:", error);
+    res.status(400).json({ error: adminPrepareErrorMessage(error) });
   }
 });
 
