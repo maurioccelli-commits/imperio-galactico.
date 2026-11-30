@@ -760,37 +760,34 @@ async function settleFleetMovements(playerId: string) {
     return;
    }
    if(current.missionType==="colonize"){
-    // Revalidar al aterrizar: varios convoyes pueden haber salido cuando aún
-    // había espacio, pero no deben superar el límite imperial al llegar.
-    const [ownedPlanetCount,colonizationProgress]=await Promise.all([
+    // Validar primero un destino propio para las escoltas. Esta comprobación
+    // debe ocurrir antes de fundar el planeta o consumir colonizadores.
+    const [origin,capital,ownedPlanetCount,colonizationProgress]=await Promise.all([
+     tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]},include:{system:true}}),
+     tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}}),
      tx.planet.count({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}]}}),
      tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId,technologyId:"advanced_colonization"}}})
     ]);
+    const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+    if(!safeHome)return; // No alterar la colonia ni consumir naves sin regreso seguro.
     const colonyLimit=3+(colonizationProgress?.level??0);
     const targetAvailable=canFoundColony(target,ownedPlanetCount,colonyLimit);
     const arrival=resolveColonizationArrival(fleet,targetAvailable);
     if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
     const escorts=Object.fromEntries(Object.entries(arrival.escortsToReturn).filter(([,qty])=>Number(qty)>0));
     if(Object.keys(escorts).length){
-     const [home,meeting]=await Promise.all([
-      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
-      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
-     ]);
-     if(home?.system&&meeting?.system){
-      const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
+     const meeting=await tx.planet.findUnique({where:{id:target.id},include:{system:true}});
+     if(safeHome.system&&meeting?.system){
+      const route=await calculateHyperlaneDistance(playerId,meeting.system,safeHome.system,tx);
       const speeds=Object.keys(escorts).map(type=>shipCatalog[type]?.speed||60);
       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
       await tx.fleetMovement.create({data:{
-       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",fleet:escorts,
+       playerId,originPlanetId:target.id,targetPlanetId:safeHome.id,missionType:"return",fleet:escorts,
        routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
        travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
       }});
      }else{
-      // En el respaldo sin ruta, nunca depositar escoltas en un planeta
-      // que haya cambiado de dueño durante la colonización.
-      const capital=await tx.planet.findFirst({where:{mainOwnerId:playerId}});
-      const safeHome=selectSafeFleetReturnPlanet(home,capital,playerId);
-      if(!safeHome)return; // Mantener el movimiento pendiente y conservar las naves.
+      // Respaldo sin ruta: acreditar solo en un planeta propio validado.
       for(const [type,qty] of Object.entries(escorts))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:type}},create:{playerId,planetId:safeHome.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
      }
     }
