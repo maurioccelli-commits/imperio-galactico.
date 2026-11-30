@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { executeAdminAction } from "../dist/admin-console.js";
+import { canonicalJson, executeAdminAction } from "../dist/admin-console.js";
 
 function sha(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -12,7 +12,7 @@ function mockClient() {
     id: "challenge-test",
     adminTelegramId: "1001",
     tokenHash: sha("a".repeat(64)),
-    actionHash: "0".repeat(64),
+    actionHash: sha(canonicalJson({})),
     payload: {},
     usedAt: null,
     expiresAt: new Date(Date.now() + 60_000),
