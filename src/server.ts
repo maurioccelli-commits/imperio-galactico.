@@ -1146,7 +1146,7 @@ app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res)
   const planetId = req.params.planetId;
   if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
   if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, planetId));
+  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settlePlanetEconomy(tx, planetId), { isolationLevel: "Serializable", timeout: 15000 }));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   res.json(serialize(planet));
 });
@@ -1228,7 +1228,7 @@ app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res)
   const planetId = req.params.planetId;
   if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
   if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await prisma.$transaction(tx => settlePlanetEconomy(tx, planetId));
+  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settlePlanetEconomy(tx, planetId), { isolationLevel: "Serializable", timeout: 15000 }));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   const logistics = await prisma.researchProgress.findUnique({ where: { playerId_technologyId: { playerId: req.playerId!, technologyId: "imperial_logistics" } } });
   const capacity = storageCapacityFor(planet.buildings, logistics?.level ?? 0);
@@ -1249,7 +1249,7 @@ app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res)
 app.get("/api/research", async (req: AuthenticatedRequest, res) => {
   const playerId = req.playerId;
   if (!playerId) return res.status(401).json({ error: "Sesión no válida." });
-  await prisma.$transaction(tx => settleResearch(tx, playerId));
+  await retrySerializableTransaction(() => prisma.$transaction(tx => settleResearch(tx, playerId), { isolationLevel: "Serializable", timeout: 15000 }));
   const player = await prisma.player.findUnique({
     where: { id: playerId },
     include: { mainPlanet: { include: { buildings: true } }, researchProgress: true,
