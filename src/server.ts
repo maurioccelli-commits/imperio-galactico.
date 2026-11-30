@@ -486,7 +486,25 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
  document.addEventListener("visibilitychange",function(){if(document.hidden)cancelAnimationFrame(frame);else animate()});
  init();
 })();
-</script></body></html>`);
+</script><script>
+(function(){
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ if(!tg||!tg.initData)return;
+ fetch("/api/admin/session",{headers:{authorization:"tma "+tg.initData},cache:"no-store"})
+  .then(response=>response.ok?response.json():null)
+  .then(session=>{
+   if(!session||!session.administrator)return;
+   const nav=document.querySelector(".nav");
+   if(!nav)return;
+   const button=document.createElement("button");
+   button.type="button";
+   button.innerHTML="<span>⚙️</span>Admin";
+   button.addEventListener("click",()=>{window.location.href="/admin"});
+   nav.appendChild(button);
+  })
+  .catch(()=>{});
+})();
+</script></body></html>\`);
 });
 app.get("/api/players/search", async (req: AuthenticatedRequest, res) => {
   const parsed = z.string().trim().min(3).max(24).safeParse(req.query.commanderName);
