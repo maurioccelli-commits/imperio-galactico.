@@ -334,6 +334,7 @@ function applyCompactPanels(){
   const heading=panel.querySelector('.map-subhead h3, h3');
   const title=(heading?.textContent||'Detalles del imperio').trim();
   const count=panel.querySelectorAll('.job-card,.ship-card,.building,.planet-card,.world-card').length;
+  const shouldOpen=!!(panel.querySelector('#owned-worlds')||panel.querySelector('#ship-grid'));
   const details=document.createElement('details');details.className=panel.className+' compact-panel';details.style.cssText=panel.style.cssText;
   const summary=document.createElement('summary');
   const main=document.createElement('span');main.className='compact-summary-main';
@@ -343,7 +344,7 @@ function applyCompactPanels(){
   const body=document.createElement('div');body.className='compact-content';
   while(panel.firstChild)body.append(panel.firstChild);
   details.append(summary,body);panel.replaceWith(details);details.dataset.compact='1';
-  if(panel.querySelector('#owned-worlds')||panel.querySelector('#ship-grid'))details.open=true;
+  if(shouldOpen)details.open=true;
  }));
 }
 function compactTechBranches(){
