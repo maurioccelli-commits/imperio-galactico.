@@ -698,24 +698,41 @@ async function settleFleetMovements(playerId: string) {
     const targetMovementId=String((fleet as any)._targetMovementId||"");
     const attackingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0)) as Record<string,number>;
     const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
+    const findSafeHome=async(returnPlayerId:string,homePlanetId:string)=>{
+     const [origin,capital]=await Promise.all([
+      tx.planet.findFirst({where:{id:homePlanetId,OR:[{ownerId:returnPlayerId},{mainOwnerId:returnPlayerId}]},include:{system:true}}),
+      tx.planet.findFirst({where:{mainOwnerId:returnPlayerId},include:{system:true}})
+     ]);
+     return selectSafeFleetReturnPlanet(origin,capital,returnPlayerId);
+    };
     const returnFleet=async(returnPlayerId:string,homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
      const alive=Object.fromEntries(Object.entries(ships).filter(([,qty])=>qty>0));
-     if(!Object.keys(alive).length)return;
-     const [home,meeting]=await Promise.all([tx.planet.findUnique({where:{id:homePlanetId},include:{system:true}}),tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})]);
-     if(!home||!meeting||!home.system||!meeting.system){
-      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
-      return;
+     if(!Object.keys(alive).length)return true;
+     const [home,meeting]=await Promise.all([
+      findSafeHome(returnPlayerId,homePlanetId),
+      tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})
+     ]);
+     if(!home)return false;
+     if(!meeting?.system||!home.system){
+      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:home.id,shipType:type}},create:{playerId:returnPlayerId,planetId:home.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+      return true;
      }
      const {distance,systems,legDistances}=await calculateHyperlaneDistance(returnPlayerId,meeting.system,home.system,tx)
      const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
      const travelSeconds=fleetReturnTravelSeconds(distance,speeds);
-     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:home.id,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+     return true;
     };
     if(!defender){
+     if(!await findSafeHome(playerId,current.originPlanetId))return;
      await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
      return;
     }
+    // No resolver ni cerrar el combate hasta comprobar que ambos bandos
+    // tienen un planeta propio donde conservar las naves supervivientes.
+    if(!await findSafeHome(playerId,current.originPlanetId) ||
+       !await findSafeHome(defender.playerId,defender.originPlanetId))return;
     const defenderFleet=(defender.fleet||{}) as Record<string,number>;
     const battle=resolveFleetBattle(attackingFleet,defenderFleet,shipCatalog);
     const {attackPower,defensePower,attackerWon}=battle;
