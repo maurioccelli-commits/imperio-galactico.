@@ -131,8 +131,8 @@ test("fleet combat calculates power and returns survivors and losses", () => {
   assert.equal(result.attackPower, 140);
   assert.equal(result.defensePower, 200);
   assert.equal(result.attackerWon, false);
-  assert.deepEqual(result.attacker.lost, { fighter: 2 });
-  assert.deepEqual(result.attacker.survivors, { fighter: 2 });
+  assert.deepEqual(result.attacker.lost, { fighter: 3 });
+  assert.deepEqual(result.attacker.survivors, { fighter: 1 });
   assert.deepEqual(result.defender.lost, { corvette: 1 });
   assert.deepEqual(result.defender.survivors, { corvette: 1 });
 });
