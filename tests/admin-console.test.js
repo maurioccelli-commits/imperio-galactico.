@@ -193,3 +193,32 @@ test("admin editor rejects ownership records pointing to missing planets", async
     /no existe/
   );
 });
+
+
+test("admin editor accepts a capital owned through mainOwnerId for ships, missions, movements and research", async () => {
+  const client = {
+    planet: {
+      findUnique: async () => ({ ownerId: null, mainOwnerId: "player-capital" })
+    }
+  };
+  for (const [model, data] of [
+    ["Ship", { playerId: "player-capital", planetId: "capital" }],
+    ["FleetMission", { playerId: "player-capital", originPlanetId: "capital" }],
+    ["FleetMovement", { playerId: "player-capital", originPlanetId: "capital" }],
+    ["ResearchJob", { playerId: "player-capital", planetId: "capital" }]
+  ]) {
+    await validateAdminOwnershipConsistency(client, model, data);
+  }
+});
+
+test("admin editor rejects a planet owned by neither ownerId nor mainOwnerId", async () => {
+  const client = {
+    planet: {
+      findUnique: async () => ({ ownerId: "player-a", mainOwnerId: null })
+    }
+  };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "Ship", { playerId: "player-b", planetId: "colony" }),
+    /debe ser el propietario/
+  );
+});
