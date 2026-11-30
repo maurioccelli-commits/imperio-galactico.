@@ -1,5 +1,5 @@
 export function shouldTransferFleetOnArrival(missionType: string): boolean {
-  return missionType === "move" || missionType === "return";
+  return missionType === "transfer" || missionType === "return";
 }
 
 export function fleetReturnTravelSeconds(distance: number, shipSpeeds: number[]): number {
