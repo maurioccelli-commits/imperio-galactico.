@@ -149,6 +149,49 @@ adminRouter.get("/overview", async (_req, res) => {
   }
 });
 
+adminRouter.get("/players", async (_req, res) => {
+  try {
+    const players = await prisma.player.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
+    });
+    res.json({ players: jsonSafe(players) });
+  } catch (error) {
+    console.error("Admin player list failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
+  }
+});
+
+adminRouter.get("/players/:id/snapshot", async (req, res) => {
+  try {
+    const player = await prisma.player.findUnique({
+      where: { id: req.params.id },
+      include: {
+        mainPlanet: { include: { buildings: true, ships: true, constructionJobs: true, researchJobs: true } },
+        ownedPlanets: { include: { buildings: true, ships: true, constructionJobs: true, researchJobs: true } },
+        researchProgress: true, researchJobs: true,
+        seasonStandings: { include: { season: true } },
+        ships: { include: { planet: { select: { id: true, name: true } } } },
+        fleetMissions: { include: { originPlanet: { select: { id: true, name: true } }, targetSystem: true, targetPlanet: true } },
+        discoveries: { include: { system: true } },
+        planetDiscoveries: { include: { planet: { select: { id: true, name: true, planetType: true } } } },
+        testGrants: true,
+        fleetMovements: { include: { originPlanet: { select: { id: true, name: true } }, targetPlanet: { select: { id: true, name: true } } } },
+        hyperlanes: { include: { fromSystem: true, toSystem: true } }
+      }
+    });
+    if (!player) return res.status(404).json({ error: "Comandante no encontrado." });
+    const battleReports = await prisma.battleReport.findMany({
+      where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] },
+      orderBy: { createdAt: "desc" }, take: 200
+    });
+    res.json({ player: jsonSafe(player), battleReports: jsonSafe(battleReports) });
+  } catch (error) {
+    console.error("Admin player snapshot failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la partida completa." });
+  }
+});
+
 adminRouter.get("/models", (_req, res) => {
   const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
     name: model.name,
@@ -313,6 +356,7 @@ export const adminConsoleHtml = String.raw`<!doctype html>
 <div id="status" class="status">Verificando credenciales de administrador…</div>
 <section id="workspace" class="hidden">
 <div id="stats" class="stats"></div>
+<section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Partidas de los comandantes</h2><div class="controls"><label>Jugador<select id="player-select"></select></label><label>Acción<button class="secondary" id="player-load">Ver partida completa</button></label></div><textarea id="player-snapshot" readonly placeholder="Seleccioná un comandante para consultar su partida, planetas, recursos, edificios, flotas, investigaciones, expediciones y combates." style="min-height:220px;margin-top:10px"></textarea></section>
 <section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Explorador completo de datos</h2><p class="muted">Los modelos y campos se cargan directamente del esquema de datos. Las nuevas entidades y campos simples aparecerán aquí automáticamente al actualizar el juego.</p>
 <div class="controls"><label>Entidad / modelo<select id="model"></select></label><label>Motivo obligatorio de la operación<input id="reason" maxlength="300" placeholder="Ej.: compensación de soporte / corrección de partida"></label></div>
 <div class="split" style="margin-top:12px"><div><div class="muted" id="record-count">Registros</div><div class="records" id="records"></div><div class="buttons"><button class="secondary" id="new">＋ Crear registro</button><button class="secondary" id="refresh">Actualizar</button></div></div>
@@ -326,9 +370,10 @@ export const adminConsoleHtml = String.raw`<!doctype html>
  function say(message,error){$("status").textContent=message;$("status").style.color=error?"#ff9eae":"#b9d3ef"}
  async function api(path,options){const headers={"authorization":"tma "+(tg?.initData||""),...(options?.body?{"content-type":"application/json"}:{})};const response=await fetch("/api/admin"+path,{...options,headers:{...headers,...(options?.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({error:"Respuesta inválida"}));if(!response.ok)throw new Error(data.error||"Error administrativo");return data}
  function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
- async function boot(){try{await api("/session");$("workspace").classList.remove("hidden");const [modelData,overview]=await Promise.all([api("/models"),api("/overview")]);models=modelData.models;$("model").innerHTML=models.map(m=>'<option value="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+' ('+m.fields.length+' campos)</option>').join("");$("stats").innerHTML=Object.entries(overview.counts).map(([name,count])=>'<div class="stat"><b>'+Number(count).toLocaleString("es-AR")+'</b><small>'+escapeHtml(name)+'</small></div>').join("");selectedModel=$("model").value;await loadRecords();await loadAudit();say("Acceso administrativo autorizado. Las operaciones de escritura requieren doble confirmación.");}catch(e){say(e.message,true)}}
+ async function boot(){try{await api("/session");$("workspace").classList.remove("hidden");const [modelData,overview,playerData]=await Promise.all([api("/models"),api("/overview"),api("/players")]);models=modelData.models;$("player-select").innerHTML=playerData.players.map(p=>"<option value=\""+escapeHtml(p.id)+"\">"+escapeHtml(p.commanderName)+" · "+escapeHtml(p.mainPlanet?.name||"Sin capital")+"</option>").join("");$("model").innerHTML=models.map(m=>'<option value="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+' ('+m.fields.length+' campos)</option>').join("");$("stats").innerHTML=Object.entries(overview.counts).map(([name,count])=>'<div class="stat"><b>'+Number(count).toLocaleString("es-AR")+'</b><small>'+escapeHtml(name)+'</small></div>').join("");selectedModel=$("model").value;await loadRecords();await loadAudit();say("Acceso administrativo autorizado. Las operaciones de escritura requieren doble confirmación.");}catch(e){say(e.message,true)}}
  async function loadRecords(){selectedModel=$("model").value;selectedId=null;$("editor").value="";$("editor-title").textContent="Seleccioná un registro o creá uno";const data=await api("/models/"+encodeURIComponent(selectedModel)+"/records?take=100");records=data.records;$("record-count").textContent=data.count+" registros · mostrando "+records.length;$("records").innerHTML=records.map((r,i)=>'<button class="record" data-index="'+i+'">'+escapeHtml(String(r[models.find(m=>m.name===selectedModel).idField]??"sin ID"))+' · '+escapeHtml(JSON.stringify(r).slice(0,130))+'</button>').join("");$("records").querySelectorAll("button").forEach(button=>button.addEventListener("click",()=>selectRecord(Number(button.dataset.index),button)))}
  function selectRecord(index,button){selectedId=String(records[index][models.find(m=>m.name===selectedModel).idField]);$("editor").value=JSON.stringify(records[index],null,2);$("editor-title").textContent="Registro "+selectedId;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));button.classList.add("active")}
+ $("player-load").addEventListener("click",async()=>{try{const data=await api("/players/"+encodeURIComponent($("player-select").value)+"/snapshot");$("player-snapshot").value=JSON.stringify(data,null,2);say("Partida cargada. Para editar cualquier entidad, usá el explorador de datos.");}catch(e){say(e.message,true)}});
  $("model").addEventListener("change",()=>loadRecords().catch(e=>say(e.message,true)));
  $("refresh").addEventListener("click",()=>loadRecords().then(()=>say("Registros actualizados.")).catch(e=>say(e.message,true)));
  $("new").addEventListener("click",()=>{selectedId=null;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));$("editor").value="{}";$("editor-title").textContent="Nuevo registro · completá los campos requeridos";});
