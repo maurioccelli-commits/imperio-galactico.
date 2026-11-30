@@ -595,19 +595,19 @@ async function settleFleetMissions(playerId: string) {
  const missions=await prisma.fleetMission.findMany({where:{playerId,status:{in:["outbound","returning"]}}});
  for(const mission of missions){
   if(mission.status==="outbound" && mission.arrivesAt<=now){
-   await prisma.$transaction(async tx=>{
+   await retrySerializableTransaction(() => prisma.$transaction(async tx=>{
     const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
     if(!current || current.status!=="outbound" || current.arrivesAt>now)return;
     if(current.targetPlanetId){await tx.planetDiscovery.upsert({where:{playerId_planetId:{playerId,planetId:current.targetPlanetId}},create:{playerId,planetId:current.targetPlanetId},update:{}});await tx.systemDiscovery.upsert({where:{playerId_systemId:{playerId,systemId:current.targetSystemId}},create:{playerId,systemId:current.targetSystemId},update:{}});}
     await tx.fleetMission.update({where:{id:current.id},data:{status:"returning",discoveredAt:now,returnsAt:new Date(now.getTime()+current.travelSeconds*1000)}});
-   });
+   },{isolationLevel:"Serializable",timeout:15000}));
   } else if(mission.status==="returning" && mission.returnsAt && mission.returnsAt<=now){
-   await prisma.$transaction(async tx=>{
+   await retrySerializableTransaction(() => prisma.$transaction(async tx=>{
     const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
     if(!current || current.status!=="returning" || !current.returnsAt || current.returnsAt>now)return;
     await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:current.shipType}},create:{playerId,planetId:current.originPlanetId,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
     await tx.fleetMission.update({where:{id:current.id},data:{status:"completed"}});
-   });
+   },{isolationLevel:"Serializable",timeout:15000}));
   }
  }
 }
