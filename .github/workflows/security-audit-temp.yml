@@ -4,7 +4,7 @@ on:
     branches: [security-audit-temp]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -15,6 +15,12 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Commit synchronized lockfile on isolated branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          git diff --cached --quiet || (git commit -m 'Synchronize lockfile with safe Prisma dependency overrides' && git push)
       - name: Upload resolved package lock for review
         uses: actions/upload-artifact@v4
         with:
