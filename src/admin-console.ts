@@ -366,6 +366,14 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
     const adminTelegramId = String(req.telegramUser!.id);
+    // Limita el envío de códigos para evitar abuso del bot y fatiga de autorización.
+    const rateWindowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const recentChallenges = await prisma.adminActionChallenge.count({
+      where: { adminTelegramId, createdAt: { gt: rateWindowStart } }
+    });
+    if (recentChallenges >= 3) {
+      return res.status(429).json({ error: "Se alcanzó el límite de 3 códigos de seguridad cada 10 minutos. Esperá antes de volver a intentarlo." });
+    }
     const created = await prisma.adminActionChallenge.create({
       data: {
         adminTelegramId,
