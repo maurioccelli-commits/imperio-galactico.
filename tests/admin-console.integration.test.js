@@ -51,6 +51,27 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
     const updated = await action("update", playerId, { commanderName: prefix + "-updated" }, "Integration update record");
     assert.equal(updated.record.commanderName, prefix + "-updated");
 
+    const sensitivePlayer = await db.player.create({
+      data: {
+        commanderName: prefix + "-sensitive",
+        legacyClaimTokenHash: "sensitive-test-hash",
+        legacyClaimExpiresAt: new Date(Date.now() + 60_000)
+      }
+    });
+    const sanitizedUpdate = await action(
+      "update",
+      sensitivePlayer.id,
+      { commanderName: prefix + "-sanitized" },
+      "Integration sensitive response redaction"
+    );
+    assert.equal(sanitizedUpdate.record.commanderName, prefix + "-sanitized");
+    assert.equal(Object.hasOwn(sanitizedUpdate.record, "legacyClaimTokenHash"), false);
+    assert.equal(Object.hasOwn(sanitizedUpdate.record, "legacyClaimExpiresAt"), true);
+    const sanitizedAudit = await db.adminAuditLog.findFirst({
+      where: { adminTelegramId, recordId: sensitivePlayer.id, operation: "update" }
+    });
+    assert.equal(Object.hasOwn(sanitizedAudit.afterData, "legacyClaimTokenHash"), false);
+
     const audit = await db.adminAuditLog.findMany({
       where: { adminTelegramId },
       orderBy: { createdAt: "asc" }
