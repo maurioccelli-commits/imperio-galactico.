@@ -14,6 +14,7 @@ import { resolveFleetBattle } from "./fleet-combat.js";
 import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
 import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaid } from "./pirate-raid.js";
+import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
@@ -838,9 +839,21 @@ async function ensurePirateFleetContact(playerId:string) {
   if(isPirateRaidCooldownActive(lastRaid?.departedAt??null,now))return;
   const origin=await tx.planet.findFirst({where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},include:{system:true},orderBy:{createdAt:"asc"}});
   if(!origin?.system)return;
+  const [ownedPlanets,ownedShips,research]=await Promise.all([
+   tx.planet.findMany({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}]},select:{buildings:{select:{level:true}}}}),
+   tx.ship.findMany({where:{playerId},select:{shipType:true,quantity:true}}),
+   tx.researchProgress.findMany({where:{playerId},select:{level:true}})
+  ]);
+  const progressScore=pirateProgressScore({
+   ships:Object.fromEntries(ownedShips.map(ship=>[ship.shipType,ship.quantity])),
+   planetBuildingLevels:ownedPlanets.map(planet=>planet.buildings.reduce((sum,building)=>sum+building.level,0)),
+   researchLevels:research.map(item=>item.level)
+  },shipCatalog);
+  const pirateFleet=buildPirateFleet(progressScore,shipCatalog).fleet;
   const distance=Math.max(1,Math.hypot(origin.system.x-targetSystem.x,origin.system.y-targetSystem.y));
-  const travelSeconds=Math.max(900,Math.ceil(distance/Math.min(shipCatalog.fighter.speed,shipCatalog.corvette.speed)*3600));
-  await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:{fighter:3,corvette:1},distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+  const pirateSpeed=Math.min(...Object.keys(pirateFleet).map(type=>shipCatalog[type]?.speed||60));
+  const travelSeconds=Math.max(900,Math.ceil(distance/pirateSpeed*3600));
+  await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:pirateFleet,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
  });
 }
 
