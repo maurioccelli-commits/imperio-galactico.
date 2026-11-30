@@ -244,7 +244,7 @@ adminRouter.get("/models/:model/records", async (req, res) => {
 adminRouter.get("/audit", async (_req, res) => {
   try {
     const records = await prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
-    res.json({ records: jsonSafe(records) });
+    res.json({ records: adminSafe(records) });
   } catch (error) {
     console.error("Admin audit failed:", error);
     res.status(503).json({ error: "No se pudo cargar la auditoría." });
@@ -341,8 +341,8 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
           modelName: model.name,
           recordId,
           reason: payload.reason,
-          beforeData: before === null ? Prisma.DbNull : jsonSafe(before),
-          afterData: after === null ? Prisma.DbNull : jsonSafe(after)
+          beforeData: before === null ? Prisma.DbNull : adminSafe(before),
+          afterData: after === null ? Prisma.DbNull : adminSafe(after)
         }
       });
       return { operation: payload.operation, model: model.name, recordId, record: after ? jsonSafe(after) : null };
