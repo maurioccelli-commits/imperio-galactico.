@@ -10,6 +10,10 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
 const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key|private.?key|mnemonic|seed(?:phrase)?|init.?data|authorization|cookie|session)/i;
+const ADMIN_PROTECTED_FIELDS: Record<string, Set<string>> = {
+  // La vinculación Telegram es la identidad autenticada de la cuenta; nunca se cambia desde el editor genérico.
+  Player: new Set(["telegramId", "legacyClaimExpiresAt", "createdAt"])
+};
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
@@ -147,7 +151,7 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
     const field = model.fields.find((item: any) => item.name === name);
-    if (!field || SENSITIVE_FIELD.test(name) || (field.kind !== "scalar" && field.kind !== "enum")) {
+    if (!field || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) || (field.kind !== "scalar" && field.kind !== "enum")) {
       throw new Error("El campo " + name + " no existe o no es un campo simple.");
     }
     if (field.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
