@@ -241,6 +241,17 @@ test("admin editor protects Telegram account identity and claim expiry fields", 
   }
 });
 
+test("admin editor protects planet ownership and galactic topology fields", () => {
+  const planet = adminModel("Planet");
+  for (const field of ["ownerId", "mainOwnerId", "isMainPlanet", "systemId"]) {
+    assert.throws(() => parseAdminData(planet, { [field]: null }, "update"), /no existe o no es un campo simple/);
+    assert.throws(() => parseAdminData(planet, { [field]: null }, "create"), /no existe o no es un campo simple/);
+  }
+  const system = adminModel("StarSystem");
+  assert.throws(() => parseAdminData(system, { sectorId: "sector-other" }, "update"), /no existe o no es un campo simple/);
+  assert.throws(() => parseAdminData(system, { sectorId: "sector-other" }, "create"), /no existe o no es un campo simple/);
+});
+
 test("credential-like fields are redacted and cannot be edited through the console", () => {
   const player = adminModel("Player");
   const safe = adminSafe({ commanderName: "Comandante", legacyClaimTokenHash: "sensitive-hash" });
