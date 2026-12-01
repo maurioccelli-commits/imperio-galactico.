@@ -105,6 +105,32 @@ export function adminAuditPlanetIdsForPlayer(
   return planetIds;
 }
 
+export function buildAdminAuditCandidatesWhere(
+  playerId: string,
+  historicalPlanetIds: ReadonlySet<string>,
+  dayFilter: { createdAt: { gte: Date; lt: Date } }
+) {
+  const snapshotFields = ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"];
+  const snapshotMatches = snapshotFields.flatMap(field => [
+    { beforeData: { path: [field], equals: playerId } },
+    { afterData: { path: [field], equals: playerId } }
+  ]);
+  for (const planetId of historicalPlanetIds) {
+    snapshotMatches.push(
+      { beforeData: { path: ["planetId"], equals: planetId } },
+      { afterData: { path: ["planetId"], equals: planetId } }
+    );
+  }
+  return {
+    ...dayFilter,
+    OR: [
+      { recordId: playerId },
+      ...(historicalPlanetIds.size ? [{ recordId: { in: [...historicalPlanetIds] } }] : []),
+      ...snapshotMatches
+    ]
+  };
+}
+
 export function adminAuditRecordBelongsToPlayer(
   entry: { recordId: string | null; beforeData: unknown; afterData: unknown },
   playerId: string,
@@ -658,25 +684,7 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         select: { modelName: true, beforeData: true, afterData: true }
       });
       const historicalPlanetIds = adminAuditPlanetIdsForPlayer(historicalPlanetAudits, playerId, ownedPlanetIds);
-      const auditSnapshotFields = ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"];
-      const auditSnapshotMatches = auditSnapshotFields.flatMap(field => [
-        { beforeData: { path: [field], equals: playerId } },
-        { afterData: { path: [field], equals: playerId } }
-      ]);
-      for (const planetId of historicalPlanetIds) {
-        auditSnapshotMatches.push(
-          { beforeData: { path: ["planetId"], equals: planetId } },
-          { afterData: { path: ["planetId"], equals: planetId } }
-        );
-      }
-      const auditCandidatesWhere = {
-        ...auditDay,
-        OR: [
-          { recordId: playerId },
-          ...(historicalPlanetIds.size ? [{ recordId: { in: [...historicalPlanetIds] } }] : []),
-          ...auditSnapshotMatches
-        ]
-      };
+      const auditCandidatesWhere = buildAdminAuditCandidatesWhere(playerId, historicalPlanetIds, auditDay);
       const [battles, constructionsStarted, constructionsCompleted, researchStarted, researchCompleted, missionsDeparted, missionsDiscovered, systems, planets, movementsDeparted, movementsArrived, grants, auditCandidates] = await Promise.all([
         prisma.battleReport.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, OR: [{ attackerPlayerId: playerId }, { defenderPlayerId: playerId }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: candidateLimit }),
         prisma.constructionJob.findMany({ where: { startedAt: { gte: range.start, lt: range.end }, planet: ownedPlanet }, include: { planet: { select: { id: true, name: true } } }, orderBy: [{ startedAt: "asc" }, { id: "asc" }], take: candidateLimit }),
