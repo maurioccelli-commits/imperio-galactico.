@@ -334,6 +334,7 @@ model AdminAuditLog {
   beforeData      Json?
   afterData       Json?
   createdAt       DateTime @default(now())
+  @@index([createdAt])
   @@index([adminTelegramId, createdAt])
   @@index([modelName, recordId, createdAt])
 }
