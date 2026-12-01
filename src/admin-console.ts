@@ -113,6 +113,23 @@ export function buildAdminAuditAffectedPlayers(
   const ambiguousEntries = adminAuditAmbiguousOwnershipEntries(entries);
   const snapshotObject = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const ownershipChangesByPlanetAndTime = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.modelName !== "Planet" || !(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime())) continue;
+    const before = snapshotObject(entry.beforeData);
+    const after = snapshotObject(entry.afterData);
+    const beforeState = before ? JSON.stringify([before.ownerId ?? null, before.mainOwnerId ?? null]) : null;
+    const afterState = after ? JSON.stringify([after.ownerId ?? null, after.mainOwnerId ?? null]) : null;
+    const hasOwner = [before, after].some(snapshot => snapshot && (snapshot.ownerId != null || snapshot.mainOwnerId != null));
+    if (beforeState === afterState || !hasOwner) continue;
+    const planetId = entry.recordId ?? (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
+    if (!planetId) continue;
+    const key = planetId + "|" + entry.createdAt.getTime();
+    ownershipChangesByPlanetAndTime.set(key, (ownershipChangesByPlanetAndTime.get(key) ?? 0) + 1);
+  }
+  const conflictedOwnershipTimes = new Set(
+    [...ownershipChangesByPlanetAndTime].filter(([, count]) => count > 1).map(([key]) => key)
+  );
   const addPlayer = (players: Set<string>, value: unknown) => {
     if (typeof value === "string" && value.length > 0) players.add(value);
   };
@@ -141,16 +158,22 @@ export function buildAdminAuditAffectedPlayers(
         const planetId = entry.recordId ??
           (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
         if (planetId) planetOwners.delete(planetId);
-      } else for (const snapshot of [before, after]) {
-        if (snapshot && typeof snapshot.id === "string") {
-          const id = snapshot.id;
-          if (snapshot.ownerId === null && snapshot.mainOwnerId === null) {
-            planetOwners.delete(id);
-          } else {
-            const owners = new Set<string>();
-            addPlayer(owners, snapshot.ownerId);
-            addPlayer(owners, snapshot.mainOwnerId);
-            if (owners.size) planetOwners.set(id, owners);
+      } else {
+        const planetId = entry.recordId ?? (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
+        const ownershipTimelineIsConflicted = !!planetId &&
+          entry.createdAt instanceof Date &&
+          conflictedOwnershipTimes.has(planetId + "|" + entry.createdAt.getTime());
+        if (!ownershipTimelineIsConflicted) for (const snapshot of [before, after]) {
+          if (snapshot && typeof snapshot.id === "string") {
+            const id = snapshot.id;
+            if (snapshot.ownerId === null && snapshot.mainOwnerId === null) {
+              planetOwners.delete(id);
+            } else {
+              const owners = new Set<string>();
+              addPlayer(owners, snapshot.ownerId);
+              addPlayer(owners, snapshot.mainOwnerId);
+              if (owners.size) planetOwners.set(id, owners);
+            }
           }
         }
       }
