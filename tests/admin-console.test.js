@@ -1,6 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment } from "../dist/admin-console.js";
+
+
+test("admin resource adjustments accept only whitelisted integer deltas", () => {
+  assert.deepEqual(parseAdminResourceAdjustment({ resource: "iron", delta: "250" }), {
+    resource: "iron", delta: 250n
+  });
+  assert.deepEqual(parseAdminResourceAdjustment({ resource: "credits", delta: "-75" }), {
+    resource: "credits", delta: -75n
+  });
+  for (const invalid of [
+    { resource: "population", delta: "1" },
+    { resource: "iron", delta: "0" },
+    { resource: "iron", delta: "-0" },
+    { resource: "iron", delta: "1.5" },
+    { resource: "iron", delta: "1e3" },
+    { resource: "iron", delta: 10 },
+    { resource: "iron", delta: "9223372036854775808" }
+  ]) {
+    assert.throws(() => parseAdminResourceAdjustment(invalid));
+  }
+});
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
