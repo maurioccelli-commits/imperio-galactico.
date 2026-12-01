@@ -203,6 +203,7 @@ telegramAuthRouter.get("/me", requireTelegram, async (req: AuthenticatedRequest,
     where: { telegramId },
     select: { id: true, commanderName: true, mainPlanet: { select: { id: true, name: true } } }
   });
+  if (player) await prisma.player.update({ where: { id: player.id }, data: { lastLoginAt: new Date() } });
   res.json({ authenticated: true, linked: Boolean(player), player: player ?? null });
 });
 
@@ -213,9 +214,16 @@ export async function requireLinkedPlayer(req: AuthenticatedRequest, res: Respon
   try {
     const player = await prisma.player.findUnique({
       where: { telegramId: String(user.id) },
-      select: { id: true }
+      select: { id: true, lastLoginAt: true }
     });
     if (!player) return res.status(403).json({ error: "Tu Telegram todavía no está vinculado a un comandante." });
+    const touchBefore = new Date(Date.now() - 5 * 60 * 1000);
+    if (player.lastLoginAt < touchBefore) {
+      await prisma.player.updateMany({
+        where: { id: player.id, lastLoginAt: { lt: touchBefore } },
+        data: { lastLoginAt: new Date() }
+      });
+    }
     req.playerId = player.id;
     return next();
   } catch {
