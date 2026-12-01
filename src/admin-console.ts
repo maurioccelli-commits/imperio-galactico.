@@ -258,6 +258,9 @@ export function adminAuditAmbiguousOwnershipEntries(
   entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date }>
 ): Set<string> {
   const groups = new Map<string, { planetId: string; timestamp: number; ownershipEntryIds: Set<string> }>();
+  const entriesByTimestamp = new Map<number, Array<{
+    id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date
+  }>>();
   const snapshotObject = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   const ownershipState = (snapshot: Record<string, unknown> | null): string | null => {
@@ -265,6 +268,11 @@ export function adminAuditAmbiguousOwnershipEntries(
     return JSON.stringify([snapshot.ownerId ?? null, snapshot.mainOwnerId ?? null]);
   };
   for (const entry of entries) {
+    if (!(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime())) continue;
+    const timestamp = entry.createdAt.getTime();
+    const sameTime = entriesByTimestamp.get(timestamp) ?? [];
+    sameTime.push(entry);
+    entriesByTimestamp.set(timestamp, sameTime);
     if (entry.modelName !== "Planet") continue;
     const before = snapshotObject(entry.beforeData);
     const after = snapshotObject(entry.afterData);
@@ -275,23 +283,29 @@ export function adminAuditAmbiguousOwnershipEntries(
        (after && (after.ownerId != null || after.mainOwnerId != null)));
     if (!ownershipChanged) continue;
     const planetId = entry.recordId ?? (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
-    if (!planetId || !(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime())) continue;
-    const timestamp = entry.createdAt.getTime();
+    if (!planetId) continue;
     const key = planetId + "|" + timestamp;
     const group = groups.get(key) ?? { planetId, timestamp, ownershipEntryIds: new Set<string>() };
     group.ownershipEntryIds.add(entry.id);
     groups.set(key, group);
   }
   const ambiguous = new Set<string>();
+  const conflictedPlanetsByTimestamp = new Map<number, Set<string>>();
   for (const group of groups.values()) {
     if (group.ownershipEntryIds.size < 2) continue;
     for (const id of group.ownershipEntryIds) ambiguous.add(id);
-    for (const entry of entries) {
+    const planets = conflictedPlanetsByTimestamp.get(group.timestamp) ?? new Set<string>();
+    planets.add(group.planetId);
+    conflictedPlanetsByTimestamp.set(group.timestamp, planets);
+  }
+  for (const [timestamp, planetIds] of conflictedPlanetsByTimestamp) {
+    for (const entry of entriesByTimestamp.get(timestamp) ?? []) {
       if (entry.modelName === "Planet") continue;
-      if (!(entry.createdAt instanceof Date) || entry.createdAt.getTime() !== group.timestamp) continue;
       const before = snapshotObject(entry.beforeData);
       const after = snapshotObject(entry.afterData);
-      if (entry.recordId === group.planetId || before?.planetId === group.planetId || after?.planetId === group.planetId) ambiguous.add(entry.id);
+      if ([...planetIds].some(planetId =>
+        before?.planetId === planetId || after?.planetId === planetId
+      )) ambiguous.add(entry.id);
     }
   }
   return ambiguous;
