@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminWritableModel, adminStageOneOperationAllowed, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment, parseAdminShipAdjustment } from "../dist/admin-console.js";
+import { adminModel, adminWritableModel, adminStageOneOperationAllowed, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, buildAdminAuditDateWhere, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment, parseAdminShipAdjustment } from "../dist/admin-console.js";
 
 
 test("admin resource adjustments accept only whitelisted integer deltas", () => {
@@ -996,5 +996,17 @@ test("stage-one admin operation matrix allows only resource and ship quantity ad
     for (const operation of ["create", "update", "delete", "adjustResources", "adjustQuantity"]) {
       assert.equal(adminStageOneOperationAllowed(model, operation), false, model + " " + operation + " must remain blocked");
     }
+  }
+});
+
+test("admin audit date filter applies an exact Argentina local-day half-open range", () => {
+  const filtered = buildAdminAuditDateWhere("2026-12-01");
+  assert.equal(filtered.date, "2026-12-01");
+  assert.equal(filtered.where.createdAt.gte.toISOString(), "2026-12-01T03:00:00.000Z");
+  assert.equal(filtered.where.createdAt.lt.toISOString(), "2026-12-02T03:00:00.000Z");
+  assert.deepEqual(buildAdminAuditDateWhere(undefined), { where: {}, date: null });
+  assert.deepEqual(buildAdminAuditDateWhere(""), { where: {}, date: null });
+  for (const invalid of ["2026-02-30", "2026-13-01", "2026-12-1", "yesterday", 20261201]) {
+    assert.throws(() => buildAdminAuditDateWhere(invalid), /INVALID_ACTIVITY_DATE/);
   }
 });
