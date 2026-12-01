@@ -49,10 +49,12 @@ test("admin editor rejects invalid numeric values and immutable identifiers", ()
   assert.throws(() => parseAdminData(planet, { id: "replacement" }, "update"), /identificador/);
 });
 
-test("admin editor can clear nullable fields", () => {
+test("admin editor protects Telegram account identity and claim expiry fields", () => {
   const player = adminModel("Player");
-  const parsed = parseAdminData(player, { telegramId: null }, "update");
-  assert.equal(parsed.telegramId, null);
+  for (const field of ["telegramId", "legacyClaimExpiresAt", "createdAt"]) {
+    assert.throws(() => parseAdminData(player, { [field]: null }, "update"), /no existe o no es un campo simple/);
+    assert.throws(() => parseAdminData(player, { [field]: null }, "create"), /no existe o no es un campo simple/);
+  }
 });
 
 test("credential-like fields are redacted and cannot be edited through the console", () => {
