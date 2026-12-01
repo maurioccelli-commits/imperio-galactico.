@@ -114,6 +114,8 @@ model ConstructionJob {
   status       String   @default("building")
   planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
   @@index([planetId, status, completesAt])
+  @@index([planetId, startedAt])
+  @@index([planetId, completesAt])
 }
 
 
@@ -141,6 +143,8 @@ model ResearchJob {
   planet       Planet   @relation(fields: [planetId], references: [id], onDelete: Cascade)
   @@index([playerId, status, completesAt])
   @@index([planetId, status])
+  @@index([playerId, startedAt])
+  @@index([playerId, completesAt])
 }
 
 
@@ -219,6 +223,8 @@ model FleetMission {
   targetSystem   StarSystem @relation(fields: [targetSystemId], references: [id], onDelete: Cascade)
   targetPlanet   Planet? @relation("MissionTargetPlanet", fields: [targetPlanetId], references: [id], onDelete: SetNull)
   @@index([playerId, status, arrivesAt])
+  @@index([playerId, departedAt])
+  @@index([playerId, discoveredAt])
 }
 
 model SystemDiscovery {
@@ -229,6 +235,7 @@ model SystemDiscovery {
   player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   system     StarSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
   @@unique([playerId, systemId])
+  @@index([playerId, discoveredAt])
 }
 
 
@@ -249,6 +256,7 @@ model TestGrant {
   grantedAt DateTime @default(now())
   player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   @@index([playerId])
+  @@index([playerId, grantedAt])
 }
 
 
@@ -270,6 +278,8 @@ model FleetMovement {
   originPlanet   Planet   @relation("MovementOrigin", fields: [originPlanetId], references: [id], onDelete: Cascade)
   targetPlanet   Planet   @relation("MovementTarget", fields: [targetPlanetId], references: [id], onDelete: Cascade)
   @@index([playerId, status, arrivesAt])
+  @@index([playerId, departedAt])
+  @@index([playerId, arrivesAt])
 }
 
 model BattleReport {
