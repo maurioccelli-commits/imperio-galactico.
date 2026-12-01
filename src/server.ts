@@ -562,7 +562,7 @@ app.get("/api/galaxy/sectors", async (req:AuthenticatedRequest, res) => {
  const sectors=await prisma.sector.findMany({orderBy:{number:"asc"},include:{systems:{orderBy:{number:"asc"},include:{planets:{select:{id:true,name:true,planetType:true,size:true,isMainPlanet:true,systemId:true,ownerId:true,mainOwnerId:true,orbit:true,habitability:true}}}}}});
  const discoveries=req.playerId?await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}}):[];
  const known=new Set(discoveries.map(x=>x.planetId));
- const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>(known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId)?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0})}))}));
+ const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>{const visible=known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId;return {...(visible?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0}),ownerId:p.ownerId?(p.ownerId===req.playerId?req.playerId:"occupied"):null,mainOwnerId:p.mainOwnerId?(p.mainOwnerId===req.playerId?req.playerId:"occupied"):null}})}))}));
  res.json(serialize({sectors:safeSectors,planetCatalog}));
 });
 app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
