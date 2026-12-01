@@ -167,6 +167,36 @@ export function buildAdminAuditAffectedPlayers(
   return assignments;
 }
 
+
+export function buildAdminAuditAffectedPlayerResults(
+  entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date }>
+): Map<string, { playerIds: string[]; ambiguous: boolean; planetIds: string[] }> {
+  const assignments = buildAdminAuditAffectedPlayers(entries);
+  const ambiguousEntries = adminAuditAmbiguousOwnershipEntries(entries);
+  const snapshotObject = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const results = new Map<string, { playerIds: string[]; ambiguous: boolean; planetIds: string[] }>();
+  for (const entry of entries) {
+    const before = snapshotObject(entry.beforeData);
+    const after = snapshotObject(entry.afterData);
+    const planetIds = new Set<string>();
+    if (entry.modelName === "Planet") {
+      if (entry.recordId) planetIds.add(entry.recordId);
+      if (typeof before?.id === "string") planetIds.add(before.id);
+      if (typeof after?.id === "string") planetIds.add(after.id);
+    }
+    for (const snapshot of [before, after]) {
+      if (typeof snapshot?.planetId === "string") planetIds.add(snapshot.planetId);
+    }
+    results.set(entry.id, {
+      playerIds: assignments.get(entry.id) ?? [],
+      ambiguous: ambiguousEntries.has(entry.id),
+      planetIds: [...planetIds].sort()
+    });
+  }
+  return results;
+}
+
 export function adminAuditAmbiguousOwnershipEntries(
   entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date }>
 ): Set<string> {
