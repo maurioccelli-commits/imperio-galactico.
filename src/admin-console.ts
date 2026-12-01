@@ -1155,6 +1155,9 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     if (!["create", "update", "delete"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
     const model = adminModel(modelName);
+    if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
+      return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
+    }
     const idField = idFieldFor(model);
     const recordId = typeof req.body?.recordId === "string" ? req.body.recordId : null;
     let data: any = null;
