@@ -26,6 +26,19 @@ const ADMIN_PROTECTED_FIELDS: Record<string, Set<string>> = {
   Planet: new Set(["ownerId", "mainOwnerId", "isMainPlanet", "systemId"]),
   StarSystem: new Set(["sectorId"])
 };
+
+// Las relaciones de pertenencia se fijan al crear el registro. Una edición
+// genérica no puede trasladar flotas, edificios o investigaciones entre
+// jugadores/planetas aunque ambos extremos existan y pasen las FK.
+const ADMIN_IMMUTABLE_RELATION_FIELDS: Record<string, Set<string>> = {
+  Ship: new Set(["playerId", "planetId"]),
+  FleetMission: new Set(["playerId", "originPlanetId"]),
+  FleetMovement: new Set(["playerId", "originPlanetId", "targetPlanetId"]),
+  ResearchJob: new Set(["playerId", "planetId"]),
+  ResearchProgress: new Set(["playerId"]),
+  Building: new Set(["planetId"]),
+  ConstructionJob: new Set(["planetId"])
+};
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
 
@@ -454,7 +467,9 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
     const field = model.fields.find((item: any) => item.name === name);
-    if (!field || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) || (field.kind !== "scalar" && field.kind !== "enum")) {
+    if (!field || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) ||
+        (operation === "update" && ADMIN_IMMUTABLE_RELATION_FIELDS[model.name]?.has(name)) ||
+        (field.kind !== "scalar" && field.kind !== "enum")) {
       throw new Error("El campo " + name + " no existe o no es un campo simple.");
     }
     if (field.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
