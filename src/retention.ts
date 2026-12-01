@@ -30,6 +30,7 @@ export async function runRetentionCleanup(client: any = prisma, now: Date = new 
       select: { id: true }
     });
 
+    let playersDeleted = 0;
     for (const player of inactivePlayers) {
       await tx.battleReport.deleteMany({
         where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] }
@@ -37,13 +38,14 @@ export async function runRetentionCleanup(client: any = prisma, now: Date = new 
       await tx.planet.deleteMany({
         where: { OR: [{ ownerId: player.id }, { mainOwnerId: player.id }] }
       });
-      await tx.player.deleteMany({ where: { id: player.id, lastLoginAt: { lt: inactiveCutoff } } });
+      const deleted = await tx.player.deleteMany({ where: { id: player.id, lastLoginAt: { lt: inactiveCutoff } } });
+      playersDeleted += deleted.count;
     }
 
     return {
       skipped: false,
       challengesDeleted: challengeResult.count,
-      playersDeleted: inactivePlayers.length
+      playersDeleted
     };
   }, { isolationLevel: "Serializable", timeout: 60000 });
 }
