@@ -48,10 +48,12 @@ test("retention cleanup removes challenges older than seven days and fully delet
   const inactiveCutoff = new Date("2026-10-02T12:00:00.000Z");
   assert.equal(calls.find(x => x.challengeWhere)?.challengeWhere.createdAt.lt.getTime(), challengeCutoff.getTime());
   assert.equal(calls.find(x => x.playerFindWhere)?.playerFindWhere.lastLoginAt.lt.getTime(), inactiveCutoff.getTime());
+  assert.deepEqual(calls.find(x => x.playerFindWhere)?.playerFindWhere.telegramId, { not: null });
   assert.equal(calls.filter(x => x.battleReportWhere).length, 2);
   assert.equal(calls.filter(x => x.planetFindWhere).length, 2);
   assert.equal(calls.filter(x => x.planetWhere).length, 2);
   assert.equal(calls.filter(x => x.playerDeleteWhere).length, 2);
+  assert.ok(calls.filter(x => x.playerDeleteWhere).every(x => x.playerDeleteWhere.telegramId.not === null));
   assert.ok(calls.every(x => !x.transactionOptions || x.transactionOptions.isolationLevel === "Serializable"));
 });
 
