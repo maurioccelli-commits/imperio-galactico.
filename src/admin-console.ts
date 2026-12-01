@@ -176,10 +176,12 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
   if (modelName === "FleetMovement") {
     const missionTypes = new Set(["transfer", "return", "pirate_return", "intercept", "colonize", "pirate_raid"]);
     const movementStatuses = new Set(["outbound", "completed", "failed", "intercepted"]);
-    if (typeof merged.missionType !== "string" || !missionTypes.has(merged.missionType)) {
+    if (merged.missionType !== undefined &&
+        (typeof merged.missionType !== "string" || !missionTypes.has(merged.missionType))) {
       throw new Error("El tipo de misión de flota no pertenece a las operaciones imperiales permitidas.");
     }
-    if (typeof merged.status !== "string" || !movementStatuses.has(merged.status)) {
+    if (merged.status !== undefined &&
+        (typeof merged.status !== "string" || !movementStatuses.has(merged.status))) {
       throw new Error("El estado del movimiento de flota no es válido.");
     }
   }
