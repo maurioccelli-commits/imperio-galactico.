@@ -105,6 +105,56 @@ export function adminAuditPlanetIdsForPlayer(
   return planetIds;
 }
 
+export function buildAdminAuditAffectedPlayers(
+  entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown }>
+): Map<string, string[]> {
+  const planetOwners = new Map<string, Set<string>>();
+  const assignments = new Map<string, string[]>();
+  const snapshotObject = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const addPlayer = (players: Set<string>, value: unknown) => {
+    if (typeof value === "string" && value.length > 0) players.add(value);
+  };
+  for (const entry of entries) {
+    const players = new Set<string>();
+    const before = snapshotObject(entry.beforeData);
+    const after = snapshotObject(entry.afterData);
+    for (const snapshot of [before, after]) {
+      if (!snapshot) continue;
+      for (const field of ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"]) {
+        addPlayer(players, snapshot[field]);
+      }
+      if (typeof snapshot.planetId === "string") {
+        for (const owner of planetOwners.get(snapshot.planetId) ?? []) players.add(owner);
+      }
+    }
+    if (entry.modelName === "Player" && entry.recordId) players.add(entry.recordId);
+    if (entry.modelName === "Planet") {
+      if (entry.recordId) {
+        for (const owner of planetOwners.get(entry.recordId) ?? []) players.add(owner);
+      }
+      for (const snapshot of [before, after]) {
+        if (snapshot && typeof snapshot.id === "string") {
+          const id = snapshot.id;
+          if (snapshot.ownerId === null && snapshot.mainOwnerId === null) {
+            planetOwners.delete(id);
+          } else {
+            const owners = new Set<string>();
+            addPlayer(owners, snapshot.ownerId);
+            addPlayer(owners, snapshot.mainOwnerId);
+            if (owners.size) planetOwners.set(id, owners);
+          }
+        }
+      }
+    }
+    if (entry.modelName !== "Planet" && entry.recordId) {
+      for (const owner of planetOwners.get(entry.recordId) ?? []) players.add(owner);
+    }
+    assignments.set(entry.id, [...players].sort());
+  }
+  return assignments;
+}
+
 export function buildAdminAuditCandidatesWhere(
   playerId: string,
   historicalPlanetIds: ReadonlySet<string>,
