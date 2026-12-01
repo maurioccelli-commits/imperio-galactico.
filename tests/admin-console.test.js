@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -589,4 +589,37 @@ test("admin editor allows updating the same active job without counting itself a
     researchClient, "ResearchJob",
     { targetLevel: 1 }, { id: "research-a", playerId: "player-a", planetId: "planet-a", technologyId: "metallurgy", status: "researching", targetLevel: 1 }
   );
+});
+
+
+test("daily activity pagination keeps stable timestamp ties across consecutive pages", () => {
+  const at = new Date("2026-11-30T12:00:00.000Z");
+  const events = [
+    { id: "event-c", at, title: "C" },
+    { id: "event-a", at, title: "A" },
+    { id: "event-d", at: new Date(at.getTime() + 1000), title: "D" },
+    { id: "event-b", at, title: "B" }
+  ];
+  const first = paginateAdminActivityEvents(events, "2", "0");
+  const second = paginateAdminActivityEvents(events, "2", "2");
+  assert.deepEqual(first.events.map(event => event.id), ["event-a", "event-b"]);
+  assert.deepEqual(second.events.map(event => event.id), ["event-c", "event-d"]);
+  assert.equal(first.total, 4);
+  assert.equal(second.total, 4);
+  assert.equal(first.limit, 2);
+  assert.equal(second.offset, 2);
+  assert.deepEqual([...first.events, ...second.events].map(event => event.id), ["event-a", "event-b", "event-c", "event-d"]);
+});
+
+test("daily activity pagination clamps oversized limits and offsets", () => {
+  const events = Array.from({ length: 125 }, (_, index) => ({
+    id: "event-" + String(index).padStart(3, "0"),
+    at: new Date(1000 + index)
+  }));
+  const page = paginateAdminActivityEvents(events, "500", "100");
+  assert.equal(page.limit, 100);
+  assert.equal(page.offset, 100);
+  assert.equal(page.total, 125);
+  assert.equal(page.events.length, 25);
+  assert.equal(page.events[0].id, "event-100");
 });
