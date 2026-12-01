@@ -141,3 +141,24 @@ test("the challenge is rejected if its prepared action payload is changed", () =
     "CONFIRMATION_INVALID"
   );
 });
+
+test("the fifth incorrect Telegram code locks the challenge and the correct code cannot recover it", async () => {
+  const state = fixture();
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await assert.rejects(
+      executeAdminAction(state.client, TOKEN, ADMIN, "CONFIRMAR", "000000000000"),
+      /SECOND_FACTOR_INVALID/
+    );
+    assert.equal(state.challenge.secondFactorAttempts, attempt);
+    assert.equal(state.challenge.usedAt, null);
+    assert.equal(state.planet.iron, 10n);
+    assert.equal(state.audit.length, 0);
+  }
+
+  await assert.rejects(
+    executeAdminAction(state.client, TOKEN, ADMIN, "CONFIRMAR", CODE),
+    /CONFIRMATION_INVALID/
+  );
+  assert.equal(state.planet.iron, 10n);
+  assert.equal(state.audit.length, 0);
+});
