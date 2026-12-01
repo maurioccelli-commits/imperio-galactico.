@@ -13,7 +13,7 @@ if (process.env.NODE_ENV === "test" && databaseUrl) {
   } catch { safeTestDatabase = false; }
 }
 
-test("admin resource adjustments are atomic, audited, and single-use", { skip: !safeTestDatabase }, async () => {
+test("admin resource adjustments use atomic deltas, are audited, and single-use", { skip: !safeTestDatabase }, async () => {
   const db = new PrismaClient();
   const adminTelegramId = "integration-" + randomUUID();
   const prefix = "admin-integration-" + randomUUID();
@@ -29,8 +29,8 @@ test("admin resource adjustments are atomic, audited, and single-use", { skip: !
     } });
     return token;
   }
-  async function resourceAction(amount, reason) {
-    const payload = { operation: "update", model: "Planet", recordId: planetId, data: { iron: String(amount) }, reason };
+  async function resourceAction(delta, reason) {
+    const payload = { operation: "adjustResources", model: "Planet", recordId: planetId, data: { resource: "iron", delta: String(delta) }, reason };
     const token = await prepare(payload);
     return executeAdminAction(db, token, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
   }
@@ -50,14 +50,23 @@ test("admin resource adjustments are atomic, audited, and single-use", { skip: !
     assert.equal(audit.length, 1);
     assert.equal(audit[0].beforeData.iron, "10");
     assert.equal(audit[0].afterData.iron, "20");
-    const concurrentToken = await prepare({ operation: "update", model: "Planet", recordId: planetId, data: { iron: "40" }, reason: "Integration concurrent consume" });
+    const concurrentToken = await prepare({ operation: "adjustResources", model: "Planet", recordId: planetId, data: { resource: "iron", delta: "20" }, reason: "Integration concurrent consume" });
     const concurrentResults = await Promise.allSettled([
       executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
       executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6")
     ]);
     assert.equal(concurrentResults.filter(result => result.status === "fulfilled").length, 1);
     assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 40n);
-    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, operation: "update", recordId: planetId } }), 2);
+    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, operation: "adjustResources", recordId: planetId } }), 2);
+    const insufficientToken = await prepare({
+      operation: "adjustResources", model: "Planet", recordId: planetId,
+      data: { resource: "iron", delta: "-41" }, reason: "Integration prevent negative balance"
+    });
+    await assert.rejects(
+      executeAdminAction(db, insufficientToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      /ADMIN_RESOURCE_BALANCE_INSUFFICIENT/
+    );
+    assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 40n);
 
     const shipCreatePayload = {
       operation: "create", model: "Ship", recordId: null,
