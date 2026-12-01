@@ -997,7 +997,7 @@ async function ensurePirateFleetContact(playerId:string) {
  // El NPC es global: serializar su creación evita duplicados cuando dos
  // comandantes consultan contactos por primera vez al mismo tiempo.
  const pirate=await prisma.$transaction(async tx=>{
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('imperio-galactico'), hashtext('corsarios-del-vacio'))`;
+  await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext('imperio-galactico'), hashtext('corsarios-del-vacio'))) AS lock_guard`;
   const existing=await tx.player.findFirst({where:{commanderName}});
   return existing??tx.player.create({data:{commanderName}});
  });
@@ -1010,7 +1010,7 @@ async function ensurePirateFleetContact(playerId:string) {
  await prisma.$transaction(async tx=>{
   // Serializa la decisión por jugador y planeta: dos solicitudes simultáneas no pueden
   // observar la misma ausencia de incursión y crear dos flotas piratas.
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))`;
+  await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))) AS lock_guard`;
   const active=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
   if(active)return;
   const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:{in:["return","pirate_return"]},status:"outbound"}});
