@@ -10,7 +10,7 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
-const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport"]);
+const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]);
 const ADMIN_READ_ONLY_REASON = "Este registro representa descubrimientos, rutas o clasificaciones de juego y solo puede modificarse mediante las reglas propias del juego.";
 const ADMIN_DELETE_REQUIRES_CASCADE_REVIEW = new Set(["Player", "Sector", "StarSystem", "Planet", "Season"]);
 
