@@ -55,6 +55,21 @@ test("historical audit backfill handles main ownership, unowned planets, and del
   assert.deepEqual(assignments.get("after-delete-job"), []);
 });
 
+test("historical audit reconstruction does not infer ownership across same-time transfer ambiguity", () => {
+  const at = new Date("2026-11-30T14:00:00.000Z");
+  const assignments = buildAdminAuditAffectedPlayers([
+    { id: "planet-initial", modelName: "Planet", recordId: "planet-a", beforeData: null, afterData: { id: "planet-a", ownerId: "player-1", mainOwnerId: null }, createdAt: new Date(at.getTime() - 1000) },
+    { id: "same-time-build", modelName: "ConstructionJob", recordId: "job-1", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: at },
+    { id: "transfer-one", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, createdAt: at },
+    { id: "transfer-two", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-3", mainOwnerId: null }, createdAt: at },
+    { id: "later-build", modelName: "ConstructionJob", recordId: "job-2", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: new Date(at.getTime() + 1000) }
+  ]);
+  assert.deepEqual(assignments.get("same-time-build"), []);
+  assert.deepEqual(assignments.get("transfer-one"), ["player-1", "player-2"]);
+  assert.deepEqual(assignments.get("transfer-two"), ["player-2", "player-3"]);
+  assert.deepEqual(assignments.get("later-build"), []);
+});
+
 test("historical audit backfill flags same-timestamp ownership changes as ambiguous", () => {
   const at = new Date("2026-11-30T14:00:00.000Z");
   const entries = [
