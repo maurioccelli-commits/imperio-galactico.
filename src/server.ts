@@ -2,9 +2,11 @@ import "dotenv/config";
 import express from "express";
 import { adminRouter, adminConsoleHtml } from "./admin-console.js";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
+import { startRetentionCleanupScheduler } from "./retention.js";
 import { registerTelegramWebhook } from "./telegram-webhook-registration.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 import { researchDefinitions, researchCost, researchDuration, settleResearch } from "./research.js";
@@ -12,8 +14,8 @@ import { getSeasonOverview, ensureActiveSeason } from "./seasons.js";
 import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
-import { colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "./fleet-movements.js";
+import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet, isNeutralPirateBase } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -375,7 +377,7 @@ function compactTechBranches(){
  });
 }
 
-async function refresh(){const me=await api('/api/telegram/auth/me');if(!me.linked){document.getElementById('game').hidden=true;loginEl.hidden=false;loginEl.innerHTML='<h3>Vincular comandante</h3><p class="muted">Telegram está verificado, pero esta cuenta todavía no está vinculada.</p><form id="claim-form"><label>Código de recuperación</label><input id="claim-code" type="password" required minlength="40" maxlength="60" autocomplete="off" style="display:block;width:100%;padding:12px;margin:8px 0;background:#091426;color:white;border:1px solid #456da0;border-radius:8px"><button class="action">Vincular cuenta existente</button><p id="claim-result" class="muted"></p></form>';document.getElementById('claim-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),o=document.getElementById('claim-result');b.disabled=true;o.textContent='Verificando…';try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code:document.getElementById('claim-code').value.trim()})});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});return}
+async function refresh(){const me=await api('/api/telegram/auth/me');if(!me.linked){document.getElementById('game').hidden=true;loginEl.hidden=false;loginEl.innerHTML='<h3>Vincular comandante</h3><p class="muted">Telegram está verificado, pero esta cuenta todavía no está vinculada.</p><form id="claim-form"><label>Código de recuperación</label><input id="claim-code" type="password" required minlength="40" maxlength="60" autocomplete="off" style="display:block;width:100%;padding:12px;margin:8px 0;background:#091426;color:white;border:1px solid #456da0;border-radius:8px"><button class="action">Vincular cuenta existente</button><p id="claim-result" class="muted"></p></form><hr style="border-color:#263b5d;margin:18px 0"><button type="button" class="action" id="bootstrap-test">Crear comandante inicial de pruebas</button><p id="bootstrap-result" class="muted">Disponible únicamente para el administrador autorizado en el entorno de pruebas.</p>';document.getElementById('claim-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),o=document.getElementById('claim-result');b.disabled=true;o.textContent='Verificando…';try{await api('/api/telegram/auth/claim-legacy',{method:'POST',body:JSON.stringify({code:document.getElementById('claim-code').value.trim()})});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});document.getElementById('bootstrap-test').addEventListener('click',async e=>{const b=e.currentTarget,o=document.getElementById('bootstrap-result');b.disabled=true;o.textContent='Verificando permisos y preparando la cuenta…';try{await api('/api/telegram/auth/bootstrap-test-commander',{method:'POST'});await refresh()}catch(err){o.textContent=err.message;b.disabled=false}});return}
  loginEl.hidden=true;document.getElementById('game').hidden=false;if(!me.player.mainPlanet){statusEl.textContent='La cuenta no tiene planeta principal.';return}currentPlayerId=me.player.id;mainPlanetId=me.player.mainPlanet.id;if(!planetId)planetId=mainPlanetId;loadOwnedWorlds();const [p,catalog,research,season]=await Promise.all([api('/api/planets/'+encodeURIComponent(planetId)+'/summary'),api('/api/buildings'),api('/api/research'),api('/api/season')]);lastPlanet=p;lastResearch=research;renderSeason(season);document.getElementById('planet').textContent=p.name;const returnCapital=document.getElementById('return-capital');returnCapital.hidden=planetId===mainPlanetId;returnCapital.onclick=()=>openOwnedPlanet(mainPlanetId);const renameWorld=document.getElementById('rename-world');renameWorld.onclick=renameCurrentWorld;document.getElementById('commander').textContent='COMANDANTE · '+me.player.commanderName;document.getElementById('population').textContent=fmt(p.population)+' habitantes';document.getElementById('workers').textContent=fmt(p.workers)+' trabajadores';document.getElementById('lab').textContent='Laboratorio nivel '+research.labLevel;renderResources(p);renderBuildings(p,catalog);renderJobs(p);renderResearch();applyCompactPanels();document.getElementById('connection').textContent='● TELEGRAM CONECTADO';statusEl.textContent='Sesión imperial segura · datos actualizados'}
 if(tg){tg.ready();tg.expand();refresh().catch(e=>{statusEl.textContent=e.message;document.getElementById('connection').textContent='● ERROR DE CONEXIÓN'});setInterval(tickJobs,1000);setInterval(()=>refresh().catch(e=>statusEl.textContent=e.message),30000)}else{statusEl.textContent='Abrí Imperio Galáctico desde el bot de Telegram para iniciar sesión.'}
 </script>
@@ -561,7 +563,7 @@ app.get("/api/galaxy/sectors", async (req:AuthenticatedRequest, res) => {
  const sectors=await prisma.sector.findMany({orderBy:{number:"asc"},include:{systems:{orderBy:{number:"asc"},include:{planets:{select:{id:true,name:true,planetType:true,size:true,isMainPlanet:true,systemId:true,ownerId:true,mainOwnerId:true,orbit:true,habitability:true}}}}}});
  const discoveries=req.playerId?await prisma.planetDiscovery.findMany({where:{playerId:req.playerId},select:{planetId:true}}):[];
  const known=new Set(discoveries.map(x=>x.planetId));
- const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>(known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId)?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0})}))}));
+ const safeSectors=sectors.map(sector=>({...sector,systems:sector.systems.map(system=>({...system,planets:system.planets.map(p=>{const visible=known.has(p.id)||p.ownerId===req.playerId||p.mainOwnerId===req.playerId;return {...(visible?p:{...p,name:"Mundo desconocido",planetType:"unknown",size:"unknown",habitability:0}),ownerId:p.ownerId?(p.ownerId===req.playerId?req.playerId:"occupied"):null,mainOwnerId:p.mainOwnerId?(p.mainOwnerId===req.playerId?req.playerId:"occupied"):null}})}))}));
  res.json(serialize({sectors:safeSectors,planetCatalog}));
 });
 app.get("/api/galaxy/ships",async(req:AuthenticatedRequest,res)=>{
@@ -629,7 +631,13 @@ async function settleFleetMissions(playerId: string) {
    await retrySerializableTransaction(() => prisma.$transaction(async tx=>{
     const current=await tx.fleetMission.findUnique({where:{id:mission.id}});
     if(!current || current.status!=="returning" || !current.returnsAt || current.returnsAt>now)return;
-    await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:current.shipType}},create:{playerId,planetId:current.originPlanetId,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
+    const [origin,capital]=await Promise.all([
+     tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]} }),
+     tx.planet.findFirst({where:{mainOwnerId:playerId}})
+    ]);
+    const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+    if(!safeHome){await tx.fleetMission.update({where:{id:current.id},data:{returnsAt:fleetMovementRetryAt(new Date())}});return;} // No acreditar exploradoras en un planeta enemigo ni cerrar la misión.
+    await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:current.shipType}},create:{playerId,planetId:safeHome.id,shipType:current.shipType,quantity:current.quantity},update:{quantity:{increment:current.quantity}}});
     await tx.fleetMission.update({where:{id:current.id},data:{status:"completed"}});
    },{isolationLevel:"Serializable",timeout:15000}));
   }
@@ -666,8 +674,8 @@ app.post("/api/galaxy/explore",async(req:AuthenticatedRequest,res)=>{
    if(active>=3)throw new Error("MISSION_LIMIT");
    if(already)throw new Error("ALREADY_DISCOVERED");
    if(!ships || ships.quantity<parsed.data.quantity)throw new Error("SCOUTS_REQUIRED");
-   const dx=origin.system.x-target.system.x,dy=origin.system.y-target.system.y;
-   const distance=Math.max(1,Math.sqrt(dx*dx+dy*dy));
+   // Las expediciones usan la misma red hiperespacial que los traslados y las colonizaciones.
+   const {distance}=await calculateHyperlaneDistance(req.playerId!,origin.system,target.system,tx);
    const travelSeconds=Math.max(60,Math.ceil(distance/shipCatalog.scout.speed*3600));
    const fuelCost=BigInt(Math.ceil(distance*parsed.data.quantity*2));
    if(origin.fuel<fuelCost)throw new Error("FUEL_REQUIRED");
@@ -691,43 +699,96 @@ async function settleFleetMovements(playerId: string) {
    const current=await tx.fleetMovement.findUnique({where:{id:movement.id}});
    if(!current||!isFleetMovementDue(current.status,current.arrivesAt,new Date()))return;
    const fleet=(current.fleet||{}) as Record<string,number>;
-   const target=await tx.planet.findUnique({where:{id:current.targetPlanetId}});
+   const target=await tx.planet.findUnique({where:{id:current.targetPlanetId},include:{system:true}});
    if(!target){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    if(current.missionType==="intercept"){
     const targetMovementId=String((fleet as any)._targetMovementId||"");
     const attackingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0)) as Record<string,number>;
-    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound",arrivesAt:{gt:new Date()}},include:{player:true}}):null;
+    const defender=targetMovementId?await tx.fleetMovement.findFirst({where:{id:targetMovementId,missionType:{in:["colonize","pirate_raid"]},status:"outbound"},include:{player:true}}):null;
+    const findSafeHome=async(returnPlayerId:string,homePlanetId:string)=>{
+     const [origin,capital]=await Promise.all([
+      tx.planet.findFirst({where:{id:homePlanetId,OR:[{ownerId:returnPlayerId},{mainOwnerId:returnPlayerId}]},include:{system:true}}),
+      tx.planet.findFirst({where:{mainOwnerId:returnPlayerId},include:{system:true}})
+     ]);
+     return selectSafeFleetReturnPlanet(origin,capital,returnPlayerId);
+    };
     const returnFleet=async(returnPlayerId:string,homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
      const alive=Object.fromEntries(Object.entries(ships).filter(([,qty])=>qty>0));
-     if(!Object.keys(alive).length)return;
-     const [home,meeting]=await Promise.all([tx.planet.findUnique({where:{id:homePlanetId},include:{system:true}}),tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})]);
-     if(!home||!meeting||!home.system||!meeting.system){
-      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type}},create:{playerId:returnPlayerId,planetId:homePlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
-      return;
+     if(!Object.keys(alive).length)return true;
+     const [home,meeting]=await Promise.all([
+      findSafeHome(returnPlayerId,homePlanetId),
+      tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})
+     ]);
+     if(!home)return false;
+     if(!meeting?.system||!home.system){
+      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId:returnPlayerId,planetId:home.id,shipType:type}},create:{playerId:returnPlayerId,planetId:home.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+      return true;
      }
      const {distance,systems,legDistances}=await calculateHyperlaneDistance(returnPlayerId,meeting.system,home.system,tx)
      const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
      const travelSeconds=fleetReturnTravelSeconds(distance,speeds);
-     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:homePlanetId,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+     await tx.fleetMovement.create({data:{playerId:returnPlayerId,originPlanetId:meetingPlanetId,targetPlanetId:home.id,missionType:"return",fleet:alive,routeSystems:systems,routeLegDistances:legDistances,distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)}});
+     return true;
     };
-    if(!defender){
+    if(!defender || !isInterceptEligible(defender.status,defender.arrivesAt,current.arrivesAt)){
+     if(!await findSafeHome(playerId,current.originPlanetId)){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
      await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,attackingFleet);
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
      return;
+    }
+    const defenderIsPirate=defender.player.commanderName==="Corsarios del Vacío";
+    const attackerHome=await findSafeHome(playerId,current.originPlanetId);
+    if(!attackerHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
+    // Los Corsarios usan bases neutrales: no exigirles un planeta propio.
+    // Sus supervivientes regresan mediante pirate_return, cuyo procesador
+    // redirige la flota si la base original fue colonizada.
+    const returnPirateFleet=async(homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
+     const alive=Object.fromEntries(Object.entries(ships).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     if(!Object.keys(alive).length)return true;
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:homePlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})
+     ]);
+     if(!meeting?.system)return false;
+     let destination=home;
+     if(!destination?.system){
+      destination=await tx.planet.findFirst({
+       where:{ownerId:null,mainOwnerId:null,systemId:{not:null}},
+       include:{system:true},orderBy:{createdAt:"asc"}
+      });
+     }
+     if(!destination?.system)return false;
+     const route=await calculateHyperlaneDistance(defender.playerId,meeting.system,destination.system,tx);
+     const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
+     const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+     await tx.fleetMovement.create({data:{
+      playerId:defender.playerId,originPlanetId:meetingPlanetId,targetPlanetId:destination.id,
+      missionType:"pirate_return",fleet:alive,routeSystems:route.systems,routeLegDistances:route.legDistances,
+      distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+     }});
+     return true;
+    };
+    if(!defenderIsPirate && !await findSafeHome(defender.playerId,defender.originPlanetId)){
+     await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;
     }
     const defenderFleet=(defender.fleet||{}) as Record<string,number>;
     const battle=resolveFleetBattle(attackingFleet,defenderFleet,shipCatalog);
     const {attackPower,defensePower,attackerWon}=battle;
     const a=battle.attacker,d=battle.defender;
+    // Programar primero el retorno pirata. Si no hay una ruta/base utilizable,
+    // se aplaza todo el combate sin acreditar ni duplicar naves de ningún bando.
+    if(defenderIsPirate && shouldReturnPirateInterceptionFleet(attackerWon,d.survivors.colonizer||0) && !await returnPirateFleet(defender.originPlanetId,current.targetPlanetId,d.survivors)){
+     await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;
+    }
     await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,a.survivors);
     if(attackerWon){
-     await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+     if(!defenderIsPirate)await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
      await tx.fleetMovement.update({where:{id:defender.id},data:{status:"intercepted"}});
     }else{
      const colonizers=d.survivors.colonizer||0;
      if(colonizers>0)await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"outbound"}});
      else{
-      await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+      if(!defenderIsPirate)await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
       await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"failed"}});
      }
     }
@@ -736,36 +797,74 @@ async function settleFleetMovements(playerId: string) {
     return;
    }
    if(current.missionType==="colonize"){
-    const arrival=resolveColonizationArrival(fleet,!(target.ownerId||target.mainOwnerId||target.habitability<=0));
+    // Validar primero un destino propio para las escoltas. Esta comprobación
+    // debe ocurrir antes de fundar el planeta o consumir colonizadores.
+    const [origin,capital,ownedPlanetCount,colonizationProgress]=await Promise.all([
+     tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]},include:{system:true}}),
+     tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}}),
+     tx.planet.count({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}]}}),
+     tx.researchProgress.findUnique({where:{playerId_technologyId:{playerId,technologyId:"advanced_colonization"}}})
+    ]);
+    const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+    if(!safeHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;} // No alterar la colonia ni consumir naves sin regreso seguro.
+    const colonyLimit=3+(colonizationProgress?.level??0);
+    const targetAvailable=canFoundColony(target,ownedPlanetCount,colonyLimit);
+    const arrival=resolveColonizationArrival(fleet,targetAvailable);
     if(arrival.success)await tx.planet.update({where:{id:target.id},data:{ownerId:playerId}});
-    for(const [type,qty] of Object.entries(arrival.escortsToReturn))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:current.originPlanetId,shipType:type}},create:{playerId,planetId:current.originPlanetId,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+    const escorts=Object.fromEntries(Object.entries(arrival.escortsToReturn).filter(([,qty])=>Number(qty)>0));
+    if(Object.keys(escorts).length){
+     const meeting=await tx.planet.findUnique({where:{id:target.id},include:{system:true}});
+     if(safeHome.system&&meeting?.system){
+      const route=await calculateHyperlaneDistance(playerId,meeting.system,safeHome.system,tx);
+      const speeds=Object.keys(escorts).map(type=>shipCatalog[type]?.speed||60);
+      const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+      await tx.fleetMovement.create({data:{
+       playerId,originPlanetId:target.id,targetPlanetId:safeHome.id,missionType:"return",fleet:escorts,
+       routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
+       travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+      }});
+     }else{
+      // Respaldo sin ruta: acreditar solo en un planeta propio validado.
+      for(const [type,qty] of Object.entries(escorts))await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:type}},create:{playerId,planetId:safeHome.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+     }
+    }
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    } else if(current.missionType==="pirate_raid"){
     const defenderPlayerId=target.mainOwnerId||target.ownerId;
-    // Toda flota pirata que sobreviva debe volver a su origen, incluso si el
-    // planeta cambió de dueño o alguno de los sistemas ya no está disponible.
+    // Las naves piratas nunca se depositan directamente en una base que
+    // haya sido colonizada. Si falta una ruta, quedan en un retorno pendiente.
     const returnPirateFleet=async(survivors:Record<string,number>)=>{
      const alive=Object.fromEntries(Object.entries(survivors).filter(([,qty])=>Number(qty)>0));
      if(!Object.keys(alive).length)return;
-     const home=await tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}});
-     if(!home)return;
-     const meeting=await tx.planet.findUnique({where:{id:target.id},include:{system:true}});
-     if(home.system&&meeting?.system){
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
+     ]);
+     if(home?.system&&meeting?.system){
       const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
       const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
       await tx.fleetMovement.create({data:{
-       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"return",
+       playerId,originPlanetId:target.id,targetPlanetId:home.id,missionType:"pirate_return",
        fleet:alive,routeSystems:route.systems,routeLegDistances:route.legDistances,
        distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
       }});
       return;
      }
-     for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({
-      where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},
-      create:{playerId,planetId:home.id,shipType:type,quantity:qty},
-      update:{quantity:{increment:qty}}
-     });
+     if(home&&isNeutralPirateBase(home.ownerId,home.mainOwnerId)){
+      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({
+       where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},
+       create:{playerId,planetId:home.id,shipType:type,quantity:qty},
+       update:{quantity:{increment:qty}}
+      });
+      return;
+     }
+     // Sin base neutral ni ruta válida, conservar las naves en un movimiento
+     // de espera. pirate_return buscará una guarida neutral al reintentarlo.
+     await tx.fleetMovement.create({data:{
+      playerId,originPlanetId:target.id,targetPlanetId:target.id,missionType:"pirate_return",
+      fleet:alive,distance:0,travelSeconds:60,arrivesAt:new Date(Date.now()+60_000)
+     }});
     };
     if(!defenderPlayerId||defenderPlayerId===playerId){
      await returnPirateFleet(fleet);
@@ -807,8 +906,72 @@ async function settleFleetMovements(playerId: string) {
     }});
     await returnPirateFleet(raid.battle.attacker.survivors);
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+   } else if(current.missionType==="pirate_return"){
+    // Las bases piratas ocupan mundos neutrales: no deben pasar por la
+    // validación de propiedad reservada a las flotas de jugadores.
+    const pirate=await tx.player.findUnique({where:{id:playerId},select:{commanderName:true}});
+    if(pirate?.commanderName!=="Corsarios del Vacío")return;
+    if(target.ownerId||target.mainOwnerId){
+     // Si alguien colonizó la guarida durante el regreso, buscar otro mundo neutral.
+     const fallback=await tx.planet.findFirst({
+      where:{id:{not:target.id},ownerId:null,mainOwnerId:null,systemId:{not:null}},
+      include:{system:true},orderBy:{createdAt:"asc"}
+     });
+     if(!fallback?.system||!target.system){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date(),3600)}});return;} // Conservar la flota hasta tener una base neutral.
+     const route=await calculateHyperlaneDistance(playerId,target.system,fallback.system,tx);
+     const returningFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     const speeds=Object.keys(returningFleet).map(type=>shipCatalog[type]?.speed||60);
+     const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+     await tx.fleetMovement.create({data:{
+      playerId,originPlanetId:target.id,targetPlanetId:fallback.id,missionType:"pirate_return",
+      fleet:returningFleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+      distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+     }});
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
+     return;
+    }
+    for(const [type,qty] of Object.entries(fleet)){
+     if(type.startsWith("_")||qty<=0)continue;
+     await tx.ship.upsert({
+      where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},
+      create:{playerId,planetId:target.id,shipType:type,quantity:qty},
+      update:{quantity:{increment:qty}}
+     });
+    }
    } else if(shouldTransferFleetOnArrival(current.missionType)){
-    for(const [type,qty] of Object.entries(fleet))if(qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
+    const targetStillOwned=target.ownerId===playerId||target.mainOwnerId===playerId;
+    if(!targetStillOwned){
+     // El planeta pudo cambiar de dueño durante el viaje. No depositar naves
+     // del jugador en un mundo enemigo: redirigirlas al origen propio o capital.
+     const [origin,capital]=await Promise.all([
+      tx.planet.findFirst({where:{id:current.originPlanetId,OR:[{ownerId:playerId},{mainOwnerId:playerId}]},include:{system:true}}),
+      tx.planet.findFirst({where:{mainOwnerId:playerId},include:{system:true}})
+     ]);
+     const safeHome=selectSafeFleetReturnPlanet(origin,capital,playerId);
+     if(!safeHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;} // Conservar el movimiento y las naves hasta disponer de un destino propio.
+     const survivingFleet=Object.fromEntries(Object.entries(fleet).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     if(safeHome){
+      if(target.system&&safeHome.system&&Object.keys(survivingFleet).length){
+       const route=await calculateHyperlaneDistance(playerId,target.system,safeHome.system,tx);
+       const speeds=Object.keys(survivingFleet).map(type=>shipCatalog[type]?.speed||60);
+       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+       await tx.fleetMovement.create({data:{
+        playerId,originPlanetId:target.id,targetPlanetId:safeHome.id,missionType:"return",
+        fleet:survivingFleet,routeSystems:route.systems,routeLegDistances:route.legDistances,
+        distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+       }});
+      }else{
+       for(const [type,qty] of Object.entries(survivingFleet))await tx.ship.upsert({
+        where:{playerId_planetId_shipType:{playerId,planetId:safeHome.id,shipType:type}},
+        create:{playerId,planetId:safeHome.id,shipType:type,quantity:qty},
+        update:{quantity:{increment:qty}}
+       });
+      }
+     }
+     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
+     return;
+    }
+    for(const [type,qty] of Object.entries(fleet))if(!type.startsWith("_")&&qty>0)await tx.ship.upsert({where:{playerId_planetId_shipType:{playerId,planetId:target.id,shipType:type}},create:{playerId,planetId:target.id,shipType:type,quantity:qty},update:{quantity:{increment:qty}}});
    } else {
     await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});
     return;
@@ -832,8 +995,13 @@ app.get("/api/galaxy/battles",async(req:AuthenticatedRequest,res)=>{
 
 async function ensurePirateFleetContact(playerId:string) {
  const commanderName="Corsarios del Vacío";
- let pirate=await prisma.player.findFirst({where:{commanderName}});
- if(!pirate)pirate=await prisma.player.create({data:{commanderName}});
+ // El NPC es global: serializar su creación evita duplicados cuando dos
+ // comandantes consultan contactos por primera vez al mismo tiempo.
+ const pirate=await prisma.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext('imperio-galactico'), hashtext('corsarios-del-vacio'))) AS lock_guard`;
+  const existing=await tx.player.findFirst({where:{commanderName}});
+  return existing??tx.player.create({data:{commanderName}});
+ });
  await settleFleetMovements(pirate.id);
  const target=await prisma.planet.findFirst({where:{OR:[{ownerId:playerId},{mainOwnerId:playerId}],systemId:{not:null}},include:{system:true},orderBy:{isMainPlanet:"desc"}});
  if(!target?.system)return;
@@ -843,10 +1011,10 @@ async function ensurePirateFleetContact(playerId:string) {
  await prisma.$transaction(async tx=>{
   // Serializa la decisión por jugador y planeta: dos solicitudes simultáneas no pueden
   // observar la misma ausencia de incursión y crear dos flotas piratas.
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))`;
+  await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${playerId}), hashtext(${target.id}))) AS lock_guard`;
   const active=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:"outbound",arrivesAt:{gt:now}}});
   if(active)return;
-  const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:"return",status:"outbound"}});
+  const returning=await tx.fleetMovement.findFirst({where:{playerId:pirate.id,originPlanetId:target.id,missionType:{in:["return","pirate_return"]},status:"outbound"}});
   if(returning)return;
   const lastRaid=await tx.fleetMovement.findFirst({
    where:{playerId:pirate.id,targetPlanetId:target.id,missionType:"pirate_raid",status:{in:["completed","failed"]}},
@@ -866,10 +1034,17 @@ async function ensurePirateFleetContact(playerId:string) {
    researchLevels:research.map(item=>item.level)
   },shipCatalog);
   const pirateFleet=buildPirateFleet(progressScore,shipCatalog).fleet;
-  const distance=Math.max(1,Math.hypot(origin.system.x-targetSystem.x,origin.system.y-targetSystem.y));
+  // Las incursiones piratas usan la misma red hiperespacial que el resto
+  // de las flotas; así las rutas imperiales también afectan su distancia y tiempo.
+  const route=await calculateHyperlaneDistance(pirate.id,origin.system,targetSystem,tx);
   const pirateSpeed=Math.min(...Object.keys(pirateFleet).map(type=>shipCatalog[type]?.speed||60));
-  const travelSeconds=Math.max(900,Math.ceil(distance/pirateSpeed*3600));
-  await tx.fleetMovement.create({data:{playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,missionType:"pirate_raid",fleet:pirateFleet,distance,travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)}});
+  const travelSeconds=Math.max(900,Math.ceil(route.distance/pirateSpeed*3600));
+  await tx.fleetMovement.create({data:{
+   playerId:pirate.id,originPlanetId:origin.id,targetPlanetId:target.id,
+   missionType:"pirate_raid",fleet:pirateFleet,
+   routeSystems:route.systems,routeLegDistances:route.legDistances,distance:route.distance,
+   travelSeconds,departedAt:now,arrivesAt:new Date(now.getTime()+travelSeconds*1000)
+  }});
  });
 }
 
@@ -1166,11 +1341,20 @@ async function canAccessPlanet(planetId: string, playerId: string): Promise<bool
   return count > 0;
 }
 
+async function settleOwnedPlanetEconomy(tx: Prisma.TransactionClient, planetId: string, playerId: string) {
+  const owned = await tx.planet.findFirst({
+    where: { id: planetId, OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] },
+    select: { id: true }
+  });
+  if (!owned) return null;
+  return settlePlanetEconomy(tx, planetId);
+}
+
 app.get("/api/planets/:planetId/economy", async (req: AuthenticatedRequest, res) => {
   const planetId = req.params.planetId;
   if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
   if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settlePlanetEconomy(tx, planetId), { isolationLevel: "Serializable", timeout: 15000 }));
+  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settleOwnedPlanetEconomy(tx, planetId, req.playerId!), { isolationLevel: "Serializable", timeout: 15000 }));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   res.json(serialize(planet));
 });
@@ -1187,6 +1371,13 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
 
   try {
     const job = await retrySerializableTransaction(() => prisma.$transaction(async tx => {
+      // La propiedad se revalida dentro de la transacción que descuenta recursos
+      // y crea el trabajo; la comprobación previa por sí sola permite una carrera.
+      const ownedPlanet = await tx.planet.findFirst({
+        where: { id: planetId, OR: [{ ownerId: req.playerId! }, { mainOwnerId: req.playerId! }] },
+        select: { id: true }
+      });
+      if (!ownedPlanet) throw new Error("PLANET_FORBIDDEN");
       const planet = await settlePlanetEconomy(tx, planetId);
       if (!planet) throw new Error("PLANET_NOT_FOUND");
 
@@ -1238,13 +1429,14 @@ app.post("/api/planets/:planetId/buildings", async (req: AuthenticatedRequest, r
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     const errors: Record<string, string> = {
+      PLANET_FORBIDDEN: "El planeta ya no pertenece a tu imperio.",
       PLANET_NOT_FOUND: "Planeta no encontrado.",
       SAME_BUILDING_QUEUED: "Ya hay una mejora de este edificio en curso.",
       LEVEL_LIMIT: "El edificio alcanzó el nivel máximo de prueba (20).",
       QUEUE_FULL: "La cola admite hasta 2 construcciones simultáneas.",
       INSUFFICIENT_RESOURCES: "No hay recursos suficientes para ese nivel."
     };
-    return res.status(code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción. Si persiste, revisá los logs de Railway." });
+    return res.status(code === "PLANET_FORBIDDEN" ? 403 : code === "PLANET_NOT_FOUND" ? 404 : 400).json({ error: errors[code] ?? "No se pudo iniciar la construcción. Si persiste, revisá los logs de Railway." });
   }
 });
 
@@ -1252,7 +1444,7 @@ app.get("/api/planets/:planetId/summary", async (req: AuthenticatedRequest, res)
   const planetId = req.params.planetId;
   if (typeof planetId !== "string") return res.status(400).json({ error: "Identificador de planeta inválido." });
   if (!req.playerId || !(await canAccessPlanet(planetId, req.playerId))) return res.status(403).json({ error: "No tenés acceso a ese planeta." });
-  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settlePlanetEconomy(tx, planetId), { isolationLevel: "Serializable", timeout: 15000 }));
+  const planet = await retrySerializableTransaction(() => prisma.$transaction(tx => settleOwnedPlanetEconomy(tx, planetId, req.playerId!), { isolationLevel: "Serializable", timeout: 15000 }));
   if (!planet) return res.status(404).json({ error: "Planeta no encontrado." });
   const logistics = await prisma.researchProgress.findUnique({ where: { playerId_technologyId: { playerId: req.playerId!, technologyId: "imperial_logistics" } } });
   const capacity = storageCapacityFor(planet.buildings, logistics?.level ?? 0);
@@ -1458,8 +1650,13 @@ function serialize(value: unknown): unknown {
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "0.0.0.0", () => {
   console.log(`Imperio Galáctico API escuchando en :${port}`);
+  startRetentionCleanupScheduler();
   void registerTelegramWebhook();
-  void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
+  if (process.env.APP_ENV === "testing" && process.env.ENABLE_AETHERIUSAR_TEST_GRANT === "true") {
+    void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
+  } else {
+    console.info("Paquete de pruebas de Aetheriusar deshabilitado; requiere APP_ENV=testing y ENABLE_AETHERIUSAR_TEST_GRANT=true.");
+  }
   void ensureActiveSeason(prisma).catch(error => console.error("No se pudo inicializar la temporada:", error));
   void ensureGalaxy(prisma).catch(error => console.error("No se pudo inicializar la galaxia:", error));
 });

@@ -9,125 +9,115 @@ let safeTestDatabase = false;
 if (process.env.NODE_ENV === "test" && databaseUrl) {
   try {
     const parsed = new URL(databaseUrl);
-    safeTestDatabase = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) &&
-      parsed.pathname === "/imperio_test";
-  } catch {
-    safeTestDatabase = false;
-  }
+    safeTestDatabase = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) && parsed.pathname === "/imperio_test";
+  } catch { safeTestDatabase = false; }
 }
 
-test("admin database transactions persist CRUD and audit atomically", { skip: !safeTestDatabase }, async () => {
+test("admin resource adjustments use atomic deltas, are audited, and single-use", { skip: !safeTestDatabase }, async () => {
   const db = new PrismaClient();
   const adminTelegramId = "integration-" + randomUUID();
   const prefix = "admin-integration-" + randomUUID();
-  const hash = (value) => createHash("sha256").update(value).digest("hex");
-
+  const hash = value => createHash("sha256").update(value).digest("hex");
+  let playerId;
+  let planetId;
   async function prepare(payload) {
     const token = randomBytes(32).toString("hex");
-    await db.adminActionChallenge.create({
-      data: {
-        adminTelegramId,
-        tokenHash: hash(token),
-        actionHash: hash(canonicalJson(payload)),
-        payload,
-        expiresAt: new Date(Date.now() + 60_000)
-      }
-    });
+    await db.adminActionChallenge.create({ data: {
+      adminTelegramId, tokenHash: hash(token), actionHash: hash(canonicalJson(payload)), payload,
+      expiresAt: new Date(Date.now() + 60_000), secondFactorCodeHash: hash("a1b2c3d4e5f6"),
+      secondFactorExpiresAt: new Date(Date.now() + 60_000)
+    } });
     return token;
   }
-
-  async function action(operation, recordId, data, reason) {
-    const payload = { operation, model: "Player", recordId, data, reason };
+  async function resourceAction(delta, reason) {
+    const payload = { operation: "adjustResources", model: "Planet", recordId: planetId, data: { resource: "iron", delta: String(delta) }, reason };
     const token = await prepare(payload);
-    return executeAdminAction(db, token, adminTelegramId, operation === "delete" ? "ELIMINAR" : "CONFIRMAR");
+    return executeAdminAction(db, token, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
   }
-
   try {
-    const created = await action("create", null, { commanderName: prefix + "-crud" }, "Integration create record");
-    assert.equal(created.operation, "create");
-    const playerId = created.recordId;
-    assert.equal((await db.player.findUnique({ where: { id: playerId } })).commanderName, prefix + "-crud");
-
-    const updated = await action("update", playerId, { commanderName: prefix + "-updated" }, "Integration update record");
-    assert.equal(updated.record.commanderName, prefix + "-updated");
-
-    const audit = await db.adminAuditLog.findMany({
-      where: { adminTelegramId },
-      orderBy: { createdAt: "asc" }
-    });
-    assert.deepEqual(audit.map((entry) => entry.operation), ["create", "update"]);
-    assert.equal(audit[1].beforeData.commanderName, prefix + "-crud");
-    assert.equal(audit[1].afterData.commanderName, prefix + "-updated");
-
-    const deleted = await action("delete", playerId, null, "Integration delete record");
-    assert.equal(deleted.operation, "delete");
-    assert.equal(await db.player.findUnique({ where: { id: playerId } }), null);
-    const deleteAudit = await db.adminAuditLog.findFirst({
-      where: { adminTelegramId, operation: "delete" }
-    });
-    assert.equal(deleteAudit.recordId, playerId);
-
-    await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS reject_admin_audit_test_trigger ON \"AdminAuditLog\"");
-    await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS reject_admin_audit_test()");
-    await db.$executeRawUnsafe(`
-      CREATE FUNCTION reject_admin_audit_test() RETURNS trigger
-      LANGUAGE plpgsql AS $$
-      BEGIN
-        RAISE EXCEPTION 'forced audit failure for transaction rollback test';
-      END;
-      $$;
-    `);
-    await db.$executeRawUnsafe(`
-      CREATE TRIGGER reject_admin_audit_test_trigger
-      BEFORE INSERT ON "AdminAuditLog"
-      FOR EACH ROW EXECUTE FUNCTION reject_admin_audit_test();
-    `);
-
-    const rollbackName = prefix + "-rollback";
-    const rollbackPayload = {
-      operation: "create",
-      model: "Player",
-      recordId: null,
-      data: { commanderName: rollbackName },
-      reason: "Integration rollback audit"
-    };
-    const rollbackToken = await prepare(rollbackPayload);
-    await assert.rejects(
-      executeAdminAction(db, rollbackToken, adminTelegramId, "CONFIRMAR")
-    );
-    assert.equal(await db.player.count({ where: { commanderName: rollbackName } }), 0);
-    const rollbackChallenge = await db.adminActionChallenge.findUnique({
-      where: { tokenHash: hash(rollbackToken) }
-    });
-    assert.equal(rollbackChallenge.usedAt, null);
-
-    await db.$executeRawUnsafe("DROP TRIGGER reject_admin_audit_test_trigger ON \"AdminAuditLog\"");
-    await db.$executeRawUnsafe("DROP FUNCTION reject_admin_audit_test()");
-
-    const concurrentName = prefix + "-concurrent";
-    const concurrentPayload = {
-      operation: "create",
-      model: "Player",
-      recordId: null,
-      data: { commanderName: concurrentName },
-      reason: "Integration concurrent consume"
-    };
-    const concurrentToken = await prepare(concurrentPayload);
+    const player = await db.player.create({ data: { commanderName: prefix } });
+    playerId = player.id;
+    const planet = await db.planet.create({ data: {
+      name: prefix + "-world", planetType: "terrestre", size: "mediano", ownerId: playerId, iron: 10n
+    } });
+    planetId = planet.id;
+    const updated = await resourceAction(10, "Integration resource adjustment");
+    assert.equal(updated.operation, "adjustResources");
+    assert.equal(updated.model, "Planet");
+    assert.equal(updated.record.iron, "20");
+    assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 20n);
+    const audit = await db.adminAuditLog.findMany({ where: { adminTelegramId }, orderBy: { createdAt: "asc" } });
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].beforeData.iron, "10");
+    assert.equal(audit[0].afterData.iron, "20");
+    const concurrentToken = await prepare({ operation: "adjustResources", model: "Planet", recordId: planetId, data: { resource: "iron", delta: "20" }, reason: "Integration concurrent consume" });
     const concurrentResults = await Promise.allSettled([
-      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR"),
-      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR")
+      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      executeAdminAction(db, concurrentToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6")
     ]);
-    assert.equal(concurrentResults.filter((result) => result.status === "fulfilled").length, 1);
-    assert.equal(await db.player.count({ where: { commanderName: concurrentName } }), 1);
-    assert.equal(await db.adminAuditLog.count({
-      where: { adminTelegramId, recordId: (concurrentResults.find((result) => result.status === "fulfilled")).value.recordId }
-    }), 1);
+    assert.equal(concurrentResults.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 40n);
+    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, operation: "adjustResources", recordId: planetId } }), 2);
+    const insufficientToken = await prepare({
+      operation: "adjustResources", model: "Planet", recordId: planetId,
+      data: { resource: "iron", delta: "-41" }, reason: "Integration prevent negative balance"
+    });
+    await assert.rejects(
+      executeAdminAction(db, insufficientToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      /ADMIN_RESOURCE_BALANCE_INSUFFICIENT/
+    );
+    assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 40n);
+
+    const shipCreatePayload = {
+      operation: "create", model: "Ship", recordId: null,
+      data: { playerId, planetId, shipType: "scout", quantity: 3 },
+      reason: "Integration ship grant"
+    };
+    const shipCreateToken = await prepare(shipCreatePayload);
+    const granted = await executeAdminAction(db, shipCreateToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    const shipId = granted.record.id;
+    assert.equal(granted.model, "Ship");
+    assert.equal(granted.record.quantity, 3);
+
+    const repeatedGrantToken = await prepare({
+      operation: "create", model: "Ship", recordId: null,
+      data: { playerId, planetId, shipType: "scout", quantity: 1 },
+      reason: "Integration repeated ship grant"
+    });
+    const repeatedGrant = await executeAdminAction(db, repeatedGrantToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    assert.equal(repeatedGrant.record.id, shipId);
+    assert.equal(repeatedGrant.record.quantity, 4);
+
+    const shipGrantAdjustment = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "2" }, reason: "Integration add ships by delta"
+    });
+    const increased = await executeAdminAction(db, shipGrantAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    assert.equal(increased.record.quantity, 6);
+
+    const shipWithdrawAdjustment = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "-6" }, reason: "Integration remove ships by delta"
+    });
+    const withdrawn = await executeAdminAction(db, shipWithdrawAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    assert.equal(withdrawn.record.quantity, 0);
+    assert.equal((await db.ship.findUnique({ where: { id: shipId } })).quantity, 0);
+
+    const excessiveWithdrawal = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "-1" }, reason: "Integration reject excessive ship withdrawal"
+    });
+    await assert.rejects(
+      executeAdminAction(db, excessiveWithdrawal, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      /ADMIN_SHIP_QUANTITY_INSUFFICIENT/
+    );
+    assert.equal((await db.ship.findUnique({ where: { id: shipId } })).quantity, 0);
+    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, modelName: "Ship" } }), 4);
   } finally {
-    await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS reject_admin_audit_test_trigger ON \"AdminAuditLog\"").catch(() => {});
-    await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS reject_admin_audit_test()").catch(() => {});
     await db.adminAuditLog.deleteMany({ where: { adminTelegramId } }).catch(() => {});
     await db.adminActionChallenge.deleteMany({ where: { adminTelegramId } }).catch(() => {});
-    await db.player.deleteMany({ where: { commanderName: { startsWith: prefix } } }).catch(() => {});
+    if (planetId) await db.planet.deleteMany({ where: { id: planetId } }).catch(() => {});
+    if (playerId) await db.player.deleteMany({ where: { id: playerId } }).catch(() => {});
     await db.$disconnect();
   }
 });

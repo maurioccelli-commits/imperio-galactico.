@@ -7,6 +7,7 @@ import {
 } from "../dist/economy.js";
 import { researchCost, researchDuration } from "../dist/research.js";
 import { planetBonus, planetCatalog, shipCatalog } from "../dist/galaxy.js";
+import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet, isNeutralPirateBase, fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("building costs scale by level and preserve integer resource amounts", () => {
   assert.deepEqual(costForLevel("iron_mine", 1), {
@@ -159,7 +160,7 @@ test("fleet combat treats unknown ship types as zero-power units", () => {
   assert.deepEqual(result.defender.survivors, { unknown: 2 });
 });
 
-import { colonizationFuelCost, resolveColonizationArrival } from "../dist/colonization.js";
+import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "../dist/colonization.js";
 
 test("successful colonization consumes colonizers and returns escorts", () => {
   const result = resolveColonizationArrival({ colonizer: 2, fighter: 3, corvette: 1 }, true);
@@ -186,7 +187,6 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
@@ -203,6 +203,21 @@ test("fleet movements settle only once when outbound and due", () => {
   assert.equal(isFleetMovementDue("returning", new Date("2026-11-30T11:00:00.000Z"), now), false);
 });
 
+test("interception ordering is based on arrival timestamps, not delayed processing time", () => {
+  const intercept = new Date("2026-11-30T12:00:00.000Z");
+  assert.equal(isInterceptEligible("outbound", new Date("2026-11-30T12:00:01.000Z"), intercept), true);
+  assert.equal(isInterceptEligible("outbound", intercept, intercept), false);
+  assert.equal(isInterceptEligible("outbound", new Date("2026-11-30T11:59:59.000Z"), intercept), false);
+  assert.equal(isInterceptEligible("completed", new Date("2026-11-30T12:10:00.000Z"), intercept), false);
+});
+
+test("stranded fleet retries are deferred instead of being reprocessed on every request", () => {
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  assert.equal(fleetMovementRetryAt(now).toISOString(), "2026-11-30T12:15:00.000Z");
+  assert.equal(fleetMovementRetryAt(now, 3600).toISOString(), "2026-11-30T13:00:00.000Z");
+  assert.equal(fleetMovementRetryAt(now, 0).toISOString(), "2026-11-30T12:01:00.000Z");
+});
+
 test("returning fleets travel at the speed of their slowest surviving ship", () => {
   assert.equal(fleetReturnTravelSeconds(10, [100, 50, 80]), 720);
   assert.equal(fleetReturnTravelSeconds(1, [1000, 1000]), 60);
@@ -214,6 +229,7 @@ test("only player fleet transfers and returns are added to destination inventori
   assert.equal(shouldTransferFleetOnArrival("transfer"), true);
   assert.equal(shouldTransferFleetOnArrival("return"), true);
   assert.equal(shouldTransferFleetOnArrival("pirate_raid"), false);
+  assert.equal(shouldTransferFleetOnArrival("pirate_return"), false);
   assert.equal(shouldTransferFleetOnArrival("intercept"), false);
   assert.equal(shouldTransferFleetOnArrival("colonize"), false);
 });
@@ -411,4 +427,46 @@ test("new season standings start at zero without crediting existing empire value
   const currentEmpireScore = 8750n;
   const baselineAtFirstRegistration = currentEmpireScore;
   assert.equal(seasonProgressScore(currentEmpireScore, baselineAtFirstRegistration), 0n);
+});
+
+
+test("colony capacity is rechecked at arrival and never exceeds the current limit", () => {
+  const neutral = { ownerId: null, mainOwnerId: null, habitability: 50 };
+  assert.equal(canFoundColony(neutral, 2, 3), true);
+  assert.equal(canFoundColony(neutral, 3, 3), false);
+  assert.equal(canFoundColony(neutral, 3, 4), true);
+});
+
+test("colony arrival rejects occupied, dual-owned, and uninhabitable targets", () => {
+  assert.equal(canFoundColony({ ownerId: "player-a", mainOwnerId: null, habitability: 50 }, 1, 3), false);
+  assert.equal(canFoundColony({ ownerId: null, mainOwnerId: "player-a", habitability: 50 }, 1, 3), false);
+  assert.equal(canFoundColony({ ownerId: null, mainOwnerId: null, habitability: 0 }, 1, 3), false);
+});
+
+
+test("pirate interception survivors return only when the raid cannot continue", () => {
+  assert.equal(shouldReturnPirateInterceptionFleet(true, 3), true);
+  assert.equal(shouldReturnPirateInterceptionFleet(false, 0), true);
+  assert.equal(shouldReturnPirateInterceptionFleet(false, 2), false);
+});
+
+test("fleet fallback prefers its owned origin and otherwise uses an owned capital", () => {
+  const origin = { id: "origin", ownerId: "other", mainOwnerId: null };
+  const capital = { id: "capital", ownerId: null, mainOwnerId: "player-a" };
+  assert.equal(selectSafeFleetReturnPlanet({ id: "owned-origin", ownerId: "player-a", mainOwnerId: null }, capital, "player-a").id, "owned-origin");
+  assert.equal(selectSafeFleetReturnPlanet(origin, capital, "player-a").id, "capital");
+});
+
+test("fleet fallback never selects an enemy planet and reports no safe home", () => {
+  const enemy = { id: "enemy", ownerId: "player-b", mainOwnerId: null };
+  assert.equal(selectSafeFleetReturnPlanet(enemy, null, "player-a"), null);
+  assert.equal(selectSafeFleetReturnPlanet(null, enemy, "player-a"), null);
+});
+
+
+test("pirate fleets are deposited directly only at neutral bases", () => {
+  assert.equal(isNeutralPirateBase(null, null), true);
+  assert.equal(isNeutralPirateBase(undefined, null), true);
+  assert.equal(isNeutralPirateBase("player-a", null), false);
+  assert.equal(isNeutralPirateBase(null, "player-a"), false);
 });

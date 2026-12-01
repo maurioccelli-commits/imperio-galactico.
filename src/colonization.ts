@@ -1,5 +1,15 @@
 export type ColonizationFleet = Record<string, number>;
 
+export function canFoundColony(
+  target: { ownerId?: string | null; mainOwnerId?: string | null; habitability: number },
+  ownedPlanetCount: number,
+  colonyLimit: number
+): boolean {
+  return !target.ownerId && !target.mainOwnerId && target.habitability > 0 &&
+    Number.isInteger(ownedPlanetCount) && ownedPlanetCount >= 0 &&
+    Number.isInteger(colonyLimit) && colonyLimit > 0 && ownedPlanetCount < colonyLimit;
+}
+
 export interface ColonizationArrival {
   success: boolean;
   escortsToReturn: ColonizationFleet;

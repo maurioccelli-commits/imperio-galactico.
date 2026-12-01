@@ -110,12 +110,100 @@ telegramAuthRouter.post("/claim-legacy", requireTelegram, async (req: Authentica
   }
 });
 
+const bootstrapAttempts = new Map<number, { count: number; resetAt: number }>();
+const BOOTSTRAP_WINDOW_MS = 15 * 60 * 1000;
+const BOOTSTRAP_MAX_ATTEMPTS = 3;
+
+// Alta única y explícita del comandante de prueba. Nunca disponible fuera de Render testing.
+telegramAuthRouter.post("/bootstrap-test-commander", requireTelegram, async (req: AuthenticatedRequest, res: Response) => {
+  if (process.env.APP_ENV !== "testing" || process.env.ENABLE_TEST_BOOTSTRAP !== "true") {
+    return res.status(404).json({ error: "Recurso no disponible." });
+  }
+
+  const telegramId = String(req.telegramUser!.id);
+  const admins = (process.env.ADMIN_TELEGRAM_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  if (!admins.includes(telegramId)) {
+    return res.status(403).json({ error: "Solo el administrador autorizado puede iniciar la partida de prueba." });
+  }
+
+  const now = Date.now();
+  const attempt = bootstrapAttempts.get(req.telegramUser!.id);
+  if (attempt && attempt.resetAt > now && attempt.count >= BOOTSTRAP_MAX_ATTEMPTS) {
+    return res.status(429).json({ error: "Demasiados intentos. Esperá 15 minutos." });
+  }
+  if (!attempt || attempt.resetAt <= now) {
+    bootstrapAttempts.set(req.telegramUser!.id, { count: 1, resetAt: now + BOOTSTRAP_WINDOW_MS });
+  } else {
+    attempt.count += 1;
+  }
+
+  try {
+    const linked = await prisma.player.findUnique({ where: { telegramId }, select: { id: true } });
+    if (linked) return res.status(409).json({ error: "Este Telegram ya está vinculado a un comandante." });
+
+    const player = await prisma.$transaction(async tx => {
+      if (await tx.player.count() !== 0) throw new Error("TEST_BOOTSTRAP_DATABASE_NOT_EMPTY");
+
+      const capital = await tx.planet.findUnique({ where: { id: "world-1-1-1" }, select: { id: true, ownerId: true, mainOwnerId: true } });
+      if (!capital || capital.ownerId || capital.mainOwnerId) throw new Error("TEST_BOOTSTRAP_CAPITAL_UNAVAILABLE");
+
+      const created = await tx.player.create({
+        data: { telegramId, commanderName: "Aetheriusar" },
+        select: { id: true, commanderName: true }
+      });
+      const assigned = await tx.planet.updateMany({
+        where: { id: capital.id, ownerId: null, mainOwnerId: null },
+        data: {
+          // Las capitales usan mainOwnerId; ownerId queda reservado para colonias.
+          ownerId: null,
+          mainOwnerId: created.id,
+          isMainPlanet: true,
+          name: "Capital de Aetheriusar",
+          // Conserva el tamaño real del planeta semillado en la galaxia de pruebas.
+        }
+      });
+      if (assigned.count !== 1) throw new Error("TEST_BOOTSTRAP_CAPITAL_RACE");
+
+      await tx.adminAuditLog.create({
+        data: {
+          adminTelegramId: telegramId,
+          operation: "bootstrap_test_commander",
+          modelName: "Player",
+          recordId: created.id,
+          reason: "Alta inicial controlada del entorno de pruebas",
+          afterData: { commanderName: created.commanderName, mainPlanetId: capital.id }
+        }
+      });
+      return created;
+    }, { isolationLevel: "Serializable" });
+
+    bootstrapAttempts.delete(req.telegramUser!.id);
+    return res.status(201).json({
+      created: true,
+      linked: true,
+      commander: player.commanderName,
+      message: "Comandante de prueba creado y vinculado. Volvé a abrir la Mini App."
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "TEST_BOOTSTRAP_DATABASE_NOT_EMPTY") {
+      return res.status(409).json({ error: "El alta inicial solo funciona cuando no hay comandantes en la base de pruebas." });
+    }
+    if (message === "TEST_BOOTSTRAP_CAPITAL_UNAVAILABLE" || message === "TEST_BOOTSTRAP_CAPITAL_RACE") {
+      return res.status(409).json({ error: "El planeta inicial no está disponible. No se modificó ninguna cuenta." });
+    }
+    console.error("No se pudo crear el comandante inicial de pruebas:", error);
+    return res.status(503).json({ error: "No se pudo crear la cuenta de prueba. No se aplicaron cambios parciales." });
+  }
+});
+
 telegramAuthRouter.get("/me", requireTelegram, async (req: AuthenticatedRequest, res: Response) => {
   const telegramId = String(req.telegramUser!.id);
   const player = await prisma.player.findUnique({
     where: { telegramId },
     select: { id: true, commanderName: true, mainPlanet: { select: { id: true, name: true } } }
   });
+  if (player) await prisma.player.update({ where: { id: player.id }, data: { lastLoginAt: new Date() } });
   res.json({ authenticated: true, linked: Boolean(player), player: player ?? null });
 });
 
@@ -126,9 +214,16 @@ export async function requireLinkedPlayer(req: AuthenticatedRequest, res: Respon
   try {
     const player = await prisma.player.findUnique({
       where: { telegramId: String(user.id) },
-      select: { id: true }
+      select: { id: true, lastLoginAt: true }
     });
     if (!player) return res.status(403).json({ error: "Tu Telegram todavía no está vinculado a un comandante." });
+    const touchBefore = new Date(Date.now() - 5 * 60 * 1000);
+    if (player.lastLoginAt < touchBefore) {
+      await prisma.player.updateMany({
+        where: { id: player.id, lastLoginAt: { lt: touchBefore } },
+        data: { lastLoginAt: new Date() }
+      });
+    }
     req.playerId = player.id;
     return next();
   } catch {
