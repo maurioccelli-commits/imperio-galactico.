@@ -233,14 +233,36 @@ test("admin editor rejects invalid numeric values and immutable identifiers", ()
   assert.throws(() => parseAdminData(planet, { id: "replacement" }, "update"), /identificador/);
 });
 
-test("admin console keeps exploration intelligence, fleet lifecycle, construction and research jobs, battle history and competitive rankings read-only", () => {
-  for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]) {
+test("admin console keeps exploration intelligence, season lifecycle, fleet lifecycle, construction and research jobs, battle history and competitive rankings read-only", () => {
+  for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "Season", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]) {
     assert.doesNotThrow(() => adminModel(model), model + " remains inspectable");
     assert.throws(() => adminWritableModel(model), /MODEL_READ_ONLY/);
   }
   for (const model of ["Planet", "Ship", "Building", "ResearchProgress", "GalacticEvent"]) {
     assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable");
   }
+});
+
+test("admin editor protects season-owned event identity, lifecycle and dates", () => {
+  const event = adminModel("GalacticEvent");
+  for (const field of ["code", "status", "createdAt", "seasonId"]) {
+    assert.throws(
+      () => parseAdminData(event, { [field]: field === "createdAt" ? null : "replacement" }, "update"),
+      /no existe o no es un campo simple/,
+      "GalacticEvent." + field + " is managed by the season engine"
+    );
+  }
+  assert.throws(
+    () => validateAdminDomainValues("GalacticEvent", {
+      startsAt: new Date("2026-12-02T00:00:00Z"),
+      endsAt: new Date("2026-12-01T00:00:00Z")
+    }),
+    /posterior a su inicio/
+  );
+  assert.doesNotThrow(() => validateAdminDomainValues("GalacticEvent", {
+    startsAt: new Date("2026-12-01T00:00:00Z"),
+    endsAt: new Date("2026-12-02T00:00:00Z")
+  }));
 });
 
 test("admin editor protects Telegram account identity and claim expiry fields", () => {
