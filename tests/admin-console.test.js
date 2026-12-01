@@ -87,6 +87,7 @@ test("historical audit backfill flags same-timestamp ownership changes as ambigu
   const entries = [
     { id: "planet-a-transfer-1", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1" }, afterData: { id: "planet-a", ownerId: "player-2" }, createdAt: at },
     { id: "planet-a-transfer-2", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2" }, afterData: { id: "planet-a", ownerId: "player-3" }, createdAt: at },
+    { id: "planet-a-resource-edit", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-3", iron: 10 }, afterData: { id: "planet-a", ownerId: "player-3", iron: 20 }, createdAt: at },
     { id: "planet-b-transfer", modelName: "Planet", recordId: "planet-b", beforeData: { id: "planet-b", ownerId: "player-4" }, afterData: { id: "planet-b", ownerId: "player-5" }, createdAt: at },
     { id: "planet-a-later", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-3" }, afterData: { id: "planet-a", ownerId: "player-4" }, createdAt: new Date(at.getTime() + 1) }
   ];
