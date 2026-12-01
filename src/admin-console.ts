@@ -527,6 +527,12 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
     Building: ["level"],
     ConstructionJob: ["targetLevel"]
   };
+  if (modelName === "Ship" && data.quantity !== undefined && data.quantity < 0) {
+    throw new Error("La cantidad de naves no puede ser negativa.");
+  }
+  if (modelName === "Ship" && existing.id === undefined && data.quantity !== undefined && data.quantity < 1) {
+    throw new Error("La entrega debe incluir al menos una nave.");
+  }
   const nonNegativeDecimalFields: Record<string, string[]> = { FleetMission: ["distance"], FleetMovement: ["distance"] };
   for (const field of [...(nonNegativeFields[modelName] ?? []), ...(nonNegativeDecimalFields[modelName] ?? [])]) {
     const value = merged[field];
@@ -874,6 +880,8 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       } else if (payload.operation === "delete") {
         const protectionReason = adminDeleteProtectionReason(model.name);
         if (protectionReason) throw new Error("ADMIN_DELETE_REQUIRES_CASCADE_REVIEW");
+        await validateAdminOwnershipConsistency(tx, model.name, {}, before);
+        validateAdminDomainValues(model.name, {}, before);
         await delegate.delete({ where: { [idField.name]: payload.recordId } });
       } else {
         throw new Error("INVALID_ADMIN_OPERATION");
