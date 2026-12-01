@@ -5,6 +5,7 @@ import { prisma } from "./db.js";
 import { shipCatalog } from "./galaxy.js";
 import { researchDefinitions } from "./research.js";
 import { buildingDefinitions } from "./economy.js";
+import { isInterceptEligible } from "./fleet-movements.js";
 import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
@@ -684,6 +685,30 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
     if (!target) throw new Error("El planeta de destino de la expedición no existe.");
     if (target.systemId !== merged.targetSystemId) {
       throw new Error("El planeta de destino debe pertenecer al sistema seleccionado para la expedición.");
+    }
+  }
+  if (modelName === "FleetMovement" && merged.missionType === "intercept") {
+    const fleet = merged.fleet && typeof merged.fleet === "object" ? merged.fleet : {};
+    const targetMovementId = typeof fleet._targetMovementId === "string" ? fleet._targetMovementId : "";
+    if (!targetMovementId) throw new Error("La intercepción debe apuntar a un movimiento enemigo válido.");
+    const defender = await client.fleetMovement.findFirst({
+      where: {
+        id: targetMovementId,
+        missionType: { in: ["colonize", "pirate_raid"] },
+        status: "outbound"
+      },
+      select: { id: true, playerId: true, targetPlanetId: true, status: true, arrivesAt: true }
+    });
+    if (!defender) throw new Error("El convoy objetivo de la intercepción no existe o ya no está disponible.");
+    if (defender.playerId === playerId) throw new Error("No se puede interceptar una flota del mismo jugador.");
+    if (defender.targetPlanetId !== merged.targetPlanetId) {
+      throw new Error("La intercepción y el convoy objetivo deben dirigirse al mismo planeta.");
+    }
+    const defenderArrival = new Date(defender.arrivesAt).getTime();
+    const interceptorArrival = new Date(merged.arrivesAt).getTime();
+    if (!Number.isFinite(defenderArrival) || !Number.isFinite(interceptorArrival) ||
+        !isInterceptEligible(defender.status, new Date(defenderArrival), new Date(interceptorArrival))) {
+      throw new Error("El convoy objetivo llegará antes que la intercepción o ya no está en tránsito.");
     }
   }
 }
