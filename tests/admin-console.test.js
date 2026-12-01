@@ -449,7 +449,7 @@ test("admin editor enforces construction queue capacity, uniqueness and next bui
   };
   await assert.rejects(
     validateAdminJobConsistency(client, "ConstructionJob", { planetId: "planet-a", buildingType: "iron_mine", targetLevel: 3 }),
-    /misma mejora/
+    /mejora de este edificio/
   );
   client.constructionJob.findMany = async () => [
     { id: "job-a", buildingType: "iron_mine" },
