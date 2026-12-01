@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("activity day boundaries use Argentina local midnight and reject invalid dates", () => {
@@ -10,6 +10,18 @@ test("activity day boundaries use Argentina local midnight and reject invalid da
   assert.throws(() => parseArgentinaAdminDay("2026-02-30"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay("30-11-2026"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay(undefined), /INVALID_ACTIVITY_DATE/);
+});
+
+test("daily admin audit filtering retains planets lost or deleted from current ownership", () => {
+  const historical = adminAuditPlanetIdsForPlayer([
+    { modelName: "Planet", beforeData: { id: "planet-former", ownerId: "player-1" }, afterData: { id: "planet-former", ownerId: "player-2" } },
+    { modelName: "Planet", beforeData: { id: "planet-deleted", mainOwnerId: "player-1" }, afterData: null },
+    { modelName: "Ship", beforeData: { id: "ship-1", playerId: "player-1" }, afterData: null },
+    { modelName: "Planet", beforeData: { id: "planet-other", ownerId: "player-2" }, afterData: null }
+  ], "player-1", new Set(["planet-current"]));
+  assert.deepEqual([...historical].sort(), ["planet-current", "planet-deleted", "planet-former"]);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "construction-old", beforeData: { planetId: "planet-deleted" }, afterData: null }, "player-1", historical), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "ship-old", beforeData: { planetId: "planet-former" }, afterData: null }, "player-1", historical), true);
 });
 
 test("daily admin audit filtering includes related records and deleted records via before snapshots", () => {
