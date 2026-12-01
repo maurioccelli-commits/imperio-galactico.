@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -20,6 +20,23 @@ test("activity day boundaries use Argentina local midnight and reject invalid da
   assert.throws(() => parseArgentinaAdminDay("2026-02-30"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay("30-11-2026"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay(undefined), /INVALID_ACTIVITY_DATE/);
+});
+
+test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
+  const day = { createdAt: { gte: new Date("2026-11-30T03:00:00.000Z"), lt: new Date("2026-12-01T03:00:00.000Z") } };
+  const where = buildAdminAuditCandidatesWhere("player-1", new Set(["planet-old", "planet-current"]), day);
+  assert.deepEqual(where.createdAt, day.createdAt);
+  assert.deepEqual(where.OR[0], { recordId: "player-1" });
+  assert.deepEqual(where.OR[1], { recordId: { in: ["planet-old", "planet-current"] } });
+  for (const field of ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"]) {
+    assert.ok(where.OR.some(clause => clause.beforeData?.path?.[0] === field && clause.beforeData.equals === "player-1"));
+    assert.ok(where.OR.some(clause => clause.afterData?.path?.[0] === field && clause.afterData.equals === "player-1"));
+  }
+  for (const planetId of ["planet-old", "planet-current"]) {
+    assert.ok(where.OR.some(clause => clause.beforeData?.path?.[0] === "planetId" && clause.beforeData.equals === planetId));
+    assert.ok(where.OR.some(clause => clause.afterData?.path?.[0] === "planetId" && clause.afterData.equals === planetId));
+  }
+  assert.equal(where.OR.length, 16);
 });
 
 test("daily admin audit filtering retains planets lost or deleted from current ownership", () => {
