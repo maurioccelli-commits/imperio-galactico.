@@ -32,14 +32,22 @@ export async function runRetentionCleanup(client: any = prisma, now: Date = new 
 
     let playersDeleted = 0;
     for (const player of inactivePlayers) {
+      const ownedPlanets = await tx.planet.findMany({
+        where: { OR: [{ ownerId: player.id }, { mainOwnerId: player.id }] },
+        select: { id: true }
+      });
       await tx.battleReport.deleteMany({
         where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] }
       });
-      await tx.planet.deleteMany({
-        where: { OR: [{ ownerId: player.id }, { mainOwnerId: player.id }] }
-      });
+      // Re-check inactivity atomically before removing any world data. A captain
+      // who logs in while this cleanup is running must keep both account and planets.
       const deleted = await tx.player.deleteMany({ where: { id: player.id, lastLoginAt: { lt: inactiveCutoff } } });
-      playersDeleted += deleted.count;
+      if (deleted.count === 1) {
+        if (ownedPlanets.length) {
+          await tx.planet.deleteMany({ where: { id: { in: ownedPlanets.map((planet: { id: string }) => planet.id) } } });
+        }
+        playersDeleted += 1;
+      }
     }
 
     return {
