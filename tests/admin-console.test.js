@@ -238,9 +238,22 @@ test("admin console keeps exploration intelligence, season lifecycle, fleet life
     assert.doesNotThrow(() => adminModel(model), model + " remains inspectable");
     assert.throws(() => adminWritableModel(model), /MODEL_READ_ONLY/);
   }
-  for (const model of ["Planet", "Ship", "Building", "ResearchProgress", "GalacticEvent"]) {
-    assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable");
+  for (const model of ["Planet", "Ship"]) {
+    assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable in stage one");
   }
+  for (const model of ["Building", "ResearchProgress", "GalacticEvent", "Player", "Season"]) {
+    assert.throws(() => adminWritableModel(model), /MODEL_READ_ONLY/);
+  }
+});
+
+test("first-stage admin writes are restricted to resource balances and ship inventory", () => {
+  const planet = adminModel("Planet");
+  for (const field of ["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy"]) assert.doesNotThrow(() => parseAdminData(planet, { [field]: "10" }, "update"));
+  for (const field of ["name", "population", "workers", "lastEconomyUpdateAt", "isMainPlanet", "ownerId", "systemId"]) assert.throws(() => parseAdminData(planet, { [field]: "10" }, "update"), /no existe o no es un campo simple/);
+  const ship = adminModel("Ship");
+  assert.deepEqual(parseAdminData(ship, { quantity: 7 }, "update"), { quantity: 7 });
+  assert.deepEqual(parseAdminData(ship, { playerId: "p1", planetId: "pl1", shipType: "scout", quantity: 7 }, "create"), { playerId: "p1", planetId: "pl1", shipType: "scout", quantity: 7 });
+  for (const field of ["playerId", "planetId", "shipType"]) assert.throws(() => parseAdminData(ship, { [field]: "replacement" }, "update"), /no existe o no es un campo simple/);
 });
 
 test("admin editor protects season-owned event identity, lifecycle and dates", () => {
