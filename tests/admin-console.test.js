@@ -764,3 +764,23 @@ test("daily activity pagination clamps oversized limits and offsets", () => {
   assert.equal(page.events.length, 25);
   assert.equal(page.events[0].id, "event-100");
 });
+
+
+test("admin editor rejects null for required numeric and date fields instead of coercing it to zero or epoch", () => {
+  for (const type of ["Int", "Float", "Decimal", "DateTime", "BigInt", "String", "Boolean"]) {
+    const model = {
+      name: "RequiredFieldFixture",
+      fields: [{ name: "value", type, kind: "scalar", isRequired: true, isList: false, isId: false }]
+    };
+    assert.throws(
+      () => parseAdminData(model, { value: null }, "create"),
+      /El campo value no puede ser nulo\./,
+      type
+    );
+  }
+  const nullableModel = {
+    name: "NullableFieldFixture",
+    fields: [{ name: "value", type: "Int", kind: "scalar", isRequired: false, isList: false, isId: false }]
+  };
+  assert.deepEqual(parseAdminData(nullableModel, { value: null }, "create"), { value: null });
+});
