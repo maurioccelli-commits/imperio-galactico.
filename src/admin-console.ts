@@ -485,13 +485,17 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
     const field = model.fields.find((item: any) => item.name === name);
+    if (field?.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
     const stageFields = ADMIN_STAGE_ONE_FIELDS[model.name]?.[operation as "create" | "update"];
-    if (!field || !stageFields?.has(name) || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) ||
+    // The HTTP mutation routes first enforce adminWritableModel(). Keep this
+    // parser reusable for schema-level validation tests and internal callers,
+    // while applying the stage-one field allowlist to the only writable models.
+    if (!field || (ADMIN_STAGE_ONE_MODELS.has(model.name) && !stageFields?.has(name)) ||
+        SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) ||
         (operation === "update" && ADMIN_IMMUTABLE_RELATION_FIELDS[model.name]?.has(name)) ||
         (field.kind !== "scalar" && field.kind !== "enum")) {
       throw new Error("El campo " + name + " no existe o no es un campo simple.");
     }
-    if (field.isId && operation !== "create") throw new Error("El identificador de un registro no se puede modificar.");
     if (field.isList) {
       if (!Array.isArray(value)) throw new Error("El campo " + name + " debe ser una lista.");
       output[name] = value.map(item => parseScalar(field, item));
