@@ -610,14 +610,14 @@ adminRouter.get("/models/:model/records", async (req, res) => {
   try {
     const model = adminModel(req.params.model);
     const idField = idFieldFor(model);
-    const take = Math.min(100, Math.max(1, Number(req.query.take) || 40));
-    const skip = Math.max(0, Math.min(100000, Number(req.query.skip) || 0));
+    const { limit: take, offset: skip } = parseAdminPagination(req.query.take, req.query.skip, 40, 100);
+    const boundedSkip = Math.min(skip, 100000);
     const delegate = delegateFor(prisma, model.name);
     const [records, count] = await Promise.all([
-      delegate.findMany({ orderBy: { [idField.name]: "asc" }, take, skip }),
+      delegate.findMany({ orderBy: { [idField.name]: "asc" }, take, skip: boundedSkip }),
       delegate.count()
     ]);
-    res.json({ records: adminSafe(records), count, take, skip });
+    res.json({ records: adminSafe(records), count, take, skip: boundedSkip });
   } catch (error) {
     if (error instanceof Error && error.message === "MODEL_NOT_AVAILABLE") return res.status(404).json({ error: "Modelo no disponible." });
     console.error("Admin records failed:", error);
