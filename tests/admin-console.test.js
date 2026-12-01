@@ -39,6 +39,22 @@ test("historical audit backfill attributes planet activity across ownership chan
   assert.deepEqual(assignments.get("planet-delete"), ["player-2"]);
 });
 
+test("historical audit backfill handles main ownership, unowned planets, and deletion", () => {
+  const at = (minute) => new Date(Date.UTC(2026, 10, 30, 13, minute));
+  const assignments = buildAdminAuditAffectedPlayers([
+    { id: "main-owner", modelName: "Planet", recordId: "planet-main", beforeData: null, afterData: { id: "planet-main", ownerId: null, mainOwnerId: "player-main" }, createdAt: at(1) },
+    { id: "main-owner-job", modelName: "ConstructionJob", recordId: "job-main", beforeData: null, afterData: { planetId: "planet-main" }, createdAt: at(2) },
+    { id: "unowned", modelName: "Planet", recordId: "planet-free", beforeData: null, afterData: { id: "planet-free", ownerId: null, mainOwnerId: null }, createdAt: at(3) },
+    { id: "free-planet-job", modelName: "ConstructionJob", recordId: "job-free", beforeData: null, afterData: { planetId: "planet-free" }, createdAt: at(4) },
+    { id: "main-owner-delete", modelName: "Planet", recordId: "planet-main", beforeData: { id: "planet-main", ownerId: null, mainOwnerId: "player-main" }, afterData: null, createdAt: at(5) },
+    { id: "after-delete-job", modelName: "ConstructionJob", recordId: "job-after", beforeData: null, afterData: { planetId: "planet-main" }, createdAt: at(6) }
+  ]);
+  assert.deepEqual(assignments.get("main-owner-job"), ["player-main"]);
+  assert.deepEqual(assignments.get("free-planet-job"), []);
+  assert.deepEqual(assignments.get("main-owner-delete"), ["player-main"]);
+  assert.deepEqual(assignments.get("after-delete-job"), []);
+});
+
 test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
   const day = { createdAt: { gte: new Date("2026-11-30T03:00:00.000Z"), lt: new Date("2026-12-01T03:00:00.000Z") } };
   const where = buildAdminAuditCandidatesWhere("player-1", new Set(["planet-old", "planet-current"]), day);
