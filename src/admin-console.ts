@@ -174,7 +174,7 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
     if (typeof merged.type !== "string" || !Object.prototype.hasOwnProperty.call(buildingDefinitions, merged.type)) {
       throw new Error("El edificio indicado no existe en el catálogo imperial.");
     }
-    if (!Number.isInteger(merged.level) || merged.level < 1 || merged.level > 20) {
+    if (merged.level !== undefined && (!Number.isInteger(merged.level) || merged.level < 1 || merged.level > 20)) {
       throw new Error("El nivel del edificio debe estar entre 1 y 20.");
     }
   }
