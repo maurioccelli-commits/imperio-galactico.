@@ -10,7 +10,7 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
-const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]);
+const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "Season", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]);
 const ADMIN_READ_ONLY_REASON = "Este registro representa descubrimientos, rutas o clasificaciones de juego y solo puede modificarse mediante las reglas propias del juego.";
 const ADMIN_DELETE_REQUIRES_CASCADE_REVIEW = new Set(["Player", "Sector", "StarSystem", "Planet", "Season"]);
 
@@ -27,7 +27,9 @@ const ADMIN_PROTECTED_FIELDS: Record<string, Set<string>> = {
   // La propiedad de capitales/colonias y la topología galáctica solo pueden
   // cambiar mediante flujos de juego específicos, nunca desde CRUD genérico.
   Planet: new Set(["ownerId", "mainOwnerId", "isMainPlanet", "systemId"]),
-  StarSystem: new Set(["sectorId"])
+  StarSystem: new Set(["sectorId"]),
+  // Event identity and lifecycle are generated and advanced by the season engine.
+  GalacticEvent: new Set(["code", "status", "createdAt"])
 };
 
 // Las relaciones de pertenencia se fijan al crear el registro. Una edición
@@ -40,7 +42,8 @@ const ADMIN_IMMUTABLE_RELATION_FIELDS: Record<string, Set<string>> = {
   ResearchJob: new Set(["playerId", "planetId"]),
   ResearchProgress: new Set(["playerId"]),
   Building: new Set(["planetId"]),
-  ConstructionJob: new Set(["planetId"])
+  ConstructionJob: new Set(["planetId"]),
+  GalacticEvent: new Set(["seasonId"])
 };
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
@@ -572,6 +575,12 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
     if (merged.startedAt instanceof Date && merged.completesAt instanceof Date &&
         merged.completesAt.getTime() < merged.startedAt.getTime()) {
       throw new Error("La finalización de la investigación no puede ser anterior a su inicio.");
+    }
+  }
+  if (modelName === "GalacticEvent") {
+    if (merged.startsAt instanceof Date && merged.endsAt instanceof Date &&
+        merged.endsAt.getTime() <= merged.startsAt.getTime()) {
+      throw new Error("La finalización del acontecimiento debe ser posterior a su inicio.");
     }
   }
   if (modelName === "FleetMovement") {
