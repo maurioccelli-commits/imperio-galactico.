@@ -97,6 +97,19 @@ test("historical audit backfill flags same-timestamp ownership changes as ambigu
   ]);
 });
 
+test("same-time non-ownership planet edits cannot restore a conflicted owner timeline", () => {
+  const at = new Date("2026-11-30T14:00:00.000Z");
+  const assignments = buildAdminAuditAffectedPlayers([
+    { id: "z-resource-edit", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-3", mainOwnerId: null, iron: 10 }, afterData: { id: "planet-a", ownerId: "player-3", mainOwnerId: null, iron: 20 }, createdAt: at },
+    { id: "later-build", modelName: "ConstructionJob", recordId: "job-later", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: new Date(at.getTime() + 1) },
+    { id: "transfer-b", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-3", mainOwnerId: null }, createdAt: at },
+    { id: "initial-owner", modelName: "Planet", recordId: "planet-a", beforeData: null, afterData: { id: "planet-a", ownerId: "player-1", mainOwnerId: null }, createdAt: new Date(at.getTime() - 1000) },
+    { id: "transfer-a", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, createdAt: at }
+  ]);
+  assert.deepEqual(assignments.get("z-resource-edit"), ["player-3"]);
+  assert.deepEqual(assignments.get("later-build"), []);
+});
+
 test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
   const day = { createdAt: { gte: new Date("2026-11-30T03:00:00.000Z"), lt: new Date("2026-12-01T03:00:00.000Z") } };
   const where = buildAdminAuditCandidatesWhere("player-1", new Set(["planet-old", "planet-current"]), day);
