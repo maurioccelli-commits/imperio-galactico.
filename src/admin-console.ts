@@ -582,6 +582,8 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
       try { range = parseArgentinaAdminDay(req.query.date); }
       catch { return res.status(400).json({ error: "Indicá una fecha válida con formato AAAA-MM-DD." }); }
       const ownedPlanet = { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] };
+      const ownedPlanetsForAudit = await prisma.planet.findMany({ where: ownedPlanet, select: { id: true } });
+      const relatedRecordIds = [playerId, ...ownedPlanetsForAudit.map(planet => planet.id)];
       const [battles, constructionsStarted, constructionsCompleted, researchStarted, researchCompleted, missionsDeparted, missionsDiscovered, systems, planets, movementsDeparted, movementsArrived, grants, audits] = await Promise.all([
         prisma.battleReport.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, OR: [{ attackerPlayerId: playerId }, { defenderPlayerId: playerId }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
         prisma.constructionJob.findMany({ where: { startedAt: { gte: range.start, lt: range.end }, planet: ownedPlanet }, include: { planet: { select: { id: true, name: true } } } }),
@@ -595,7 +597,7 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         prisma.fleetMovement.findMany({ where: { playerId, departedAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
         prisma.fleetMovement.findMany({ where: { playerId, arrivesAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
         prisma.testGrant.findMany({ where: { playerId, grantedAt: { gte: range.start, lt: range.end } } }),
-        prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, recordId: playerId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
+        prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, recordId: { in: relatedRecordIds } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
       ]);
       const events = [
         ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
