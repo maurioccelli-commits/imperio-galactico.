@@ -325,6 +325,55 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
     }
   }
 }
+export async function validateAdminJobConsistency(client: any, modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
+  const merged = { ...existing, ...data };
+  if (modelName === "ConstructionJob" && (merged.status === undefined || merged.status === "building")) {
+    const planetId = merged.planetId;
+    if (typeof planetId !== "string" || !planetId) throw new Error("La construcción debe indicar un planeta válido.");
+    const planet = await client.planet.findUnique({ where: { id: planetId }, select: { id: true } });
+    if (!planet) throw new Error("El planeta de la construcción no existe.");
+    const [building, activeJobs] = await Promise.all([
+      client.building.findUnique({ where: { planetId_type: { planetId, type: merged.buildingType } }, select: { level: true } }),
+      client.constructionJob.findMany({ where: { planetId, status: "building" }, select: { id: true, buildingType: true } })
+    ]);
+    const otherActive = activeJobs.filter((job: any) => job.id !== existing.id);
+    if (otherActive.length >= 2) throw new Error("La cola admite hasta 2 construcciones simultáneas.");
+    if (otherActive.some((job: any) => job.buildingType === merged.buildingType)) {
+      throw new Error("Ya hay una mejora de este edificio en curso.");
+    }
+    const expectedLevel = (building?.level ?? 0) + 1;
+    if (merged.targetLevel !== expectedLevel) {
+      throw new Error("El nivel objetivo de la construcción debe ser el siguiente nivel disponible (" + expectedLevel + ").");
+    }
+  }
+
+  if (modelName === "ResearchJob" && (merged.status === undefined || merged.status === "researching")) {
+    const definition = researchDefinitions.find(item => item.id === merged.technologyId);
+    if (!definition) throw new Error("La investigación no existe en el catálogo imperial.");
+    const [activeJobs, progress, laboratory] = await Promise.all([
+      client.researchJob.findMany({ where: { playerId: merged.playerId, status: "researching" }, select: { id: true } }),
+      client.researchProgress.findMany({ where: { playerId: merged.playerId }, select: { technologyId: true, level: true } }),
+      client.building.findUnique({ where: { planetId_type: { planetId: merged.planetId, type: "laboratory" } }, select: { level: true } })
+    ]);
+    if (activeJobs.some((job: any) => job.id !== existing.id)) {
+      throw new Error("Ya hay una investigación en curso para este comandante.");
+    }
+    const levels = Object.fromEntries(progress.map((item: any) => [item.technologyId, item.level]));
+    const expectedLevel = (levels[definition.id] ?? 0) + 1;
+    if (merged.targetLevel !== expectedLevel) {
+      throw new Error("El nivel objetivo de la investigación debe ser el siguiente nivel disponible (" + expectedLevel + ").");
+    }
+    if (expectedLevel > definition.maxLevel) throw new Error("La investigación superaría el nivel máximo permitido.");
+    if ((laboratory?.level ?? 0) < definition.labLevel) {
+      throw new Error("El laboratorio no alcanza el nivel requerido para esta investigación.");
+    }
+    const missing = definition.prerequisites.filter(item => (levels[item.technologyId] ?? 0) < item.level);
+    if (missing.length) {
+      throw new Error("La investigación no cumple sus requisitos tecnológicos: " + missing.map(item => item.technologyId + " nivel " + item.level).join(", ") + ".");
+    }
+  }
+}
+
 export function canonicalJson(value: any): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value && typeof value === "object") {
@@ -393,6 +442,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (payload.operation === "create") {
       const data = parseAdminData(model, payload.data, "create");
       await validateAdminOwnershipConsistency(tx, model.name, data);
+      await validateAdminJobConsistency(tx, model.name, data);
       validateAdminDomainValues(model.name, data);
       after = await delegate.create({ data });
       recordId = String(after[idField.name]);
@@ -402,6 +452,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       if (payload.operation === "update") {
         const data = parseAdminData(model, payload.data, "update");
         await validateAdminOwnershipConsistency(tx, model.name, data, before);
+        await validateAdminJobConsistency(tx, model.name, data, before);
         validateAdminDomainValues(model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
       } else if (payload.operation === "delete") {
