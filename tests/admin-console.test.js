@@ -24,6 +24,14 @@ test("admin resource adjustments accept only whitelisted integer deltas", () => 
 });
 
 
+test("admin ship records accept only ship types present in the imperial catalog", () => {
+  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { playerId: "player-1", planetId: "planet-1", shipType: "scout", quantity: 1 }));
+  for (const shipType of ["", "unknown", "SCOUT", "__proto__"]) {
+    assert.throws(() => validateAdminDomainValues("Ship", { playerId: "player-1", planetId: "planet-1", shipType, quantity: 1 }));
+  }
+});
+
+
 test("admin ship adjustments accept signed integer quantities within database bounds", () => {
   assert.deepEqual(parseAdminShipAdjustment({ delta: "12" }), { delta: 12 });
   assert.deepEqual(parseAdminShipAdjustment({ delta: "-7" }), { delta: -7 });
