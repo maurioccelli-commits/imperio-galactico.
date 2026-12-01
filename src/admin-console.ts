@@ -20,7 +20,11 @@ export function adminDeleteProtectionReason(modelName: string): string | null {
 const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key|private.?key|mnemonic|seed(?:phrase)?|init.?data|authorization|cookie|session)/i;
 const ADMIN_PROTECTED_FIELDS: Record<string, Set<string>> = {
   // La vinculación Telegram es la identidad autenticada de la cuenta; nunca se cambia desde el editor genérico.
-  Player: new Set(["telegramId", "legacyClaimExpiresAt", "createdAt"])
+  Player: new Set(["telegramId", "legacyClaimExpiresAt", "createdAt"]),
+  // La propiedad de capitales/colonias y la topología galáctica solo pueden
+  // cambiar mediante flujos de juego específicos, nunca desde CRUD genérico.
+  Planet: new Set(["ownerId", "mainOwnerId", "isMainPlanet", "systemId"]),
+  StarSystem: new Set(["sectorId"])
 };
 const dmmf = (Prisma as any).dmmf;
 const modelDefinitions: any[] = dmmf.datamodel.models;
