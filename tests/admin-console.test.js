@@ -395,7 +395,16 @@ test("admin editor restricts expedition and research records to real catalog def
   assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "invented_technology", targetLevel: 1 }), /no existe en el catálogo/);
   assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 6 }), /máximo permitido/);
   assert.doesNotThrow(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 5 }));
-  assert.throws(() => validateAdminDomainValues("ConstructionJob", { targetLevel: 0 }), /al menos 1/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "reactor", targetLevel: 1 }), /no existe en el catálogo/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1 }), /no existe en el catálogo/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 21 }), /entre 1 y 20/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1, status: "teleported" }), /estado de la construcción/);
+  assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 1, status: "instant" }), /estado de la investigación/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1, startedAt: new Date("2026-01-02T00:00:00Z"), completesAt: new Date("2026-01-01T00:00:00Z") }), /anterior a su inicio/);
+  assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 1, startedAt: new Date("2026-01-02T00:00:00Z"), completesAt: new Date("2026-01-01T00:00:00Z") }), /anterior a su inicio/);
+  assert.throws(() => validateAdminDomainValues("Building", { type: "reactor", level: 1 }), /no existe en el catálogo/);
+  assert.throws(() => validateAdminDomainValues("Building", { type: "laboratory", level: 21 }), /entre 1 y 20/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { targetLevel: 0 }), /entre 1 y 20/);
 });
 
 test("admin editor validates merged numeric values when an update changes another field", () => {
