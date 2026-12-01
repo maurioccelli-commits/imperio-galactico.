@@ -77,6 +77,24 @@ export function parseArgentinaAdminDay(raw: unknown): { start: Date; end: Date }
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
 }
 
+export function adminAuditPlanetIdsForPlayer(
+  entries: Array<{ modelName: string; beforeData: unknown; afterData: unknown }>,
+  playerId: string,
+  currentPlanetIds: ReadonlySet<string>
+): Set<string> {
+  const planetIds = new Set(currentPlanetIds);
+  for (const entry of entries) {
+    if (entry.modelName !== "Planet") continue;
+    for (const value of [entry.beforeData, entry.afterData]) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const snapshot = value as Record<string, unknown>;
+      if ((snapshot.ownerId === playerId || snapshot.mainOwnerId === playerId) &&
+          typeof snapshot.id === "string") planetIds.add(snapshot.id);
+    }
+  }
+  return planetIds;
+}
+
 export function adminAuditRecordBelongsToPlayer(
   entry: { recordId: string | null; beforeData: unknown; afterData: unknown },
   playerId: string,
@@ -620,7 +638,8 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         prisma.testGrant.findMany({ where: { playerId, grantedAt: { gte: range.start, lt: range.end } } }),
         prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
       ]);
-      const audits = auditCandidates.filter(entry => adminAuditRecordBelongsToPlayer(entry, playerId, ownedPlanetIds));
+      const historicalPlanetIds = adminAuditPlanetIdsForPlayer(auditCandidates, playerId, ownedPlanetIds);
+      const audits = auditCandidates.filter(entry => adminAuditRecordBelongsToPlayer(entry, playerId, historicalPlanetIds));
       const events = [
         ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
         ...constructionsStarted.map(x => ({ id: "construction-start:" + x.id, at: x.startedAt, type: "construcción", title: "Construcción iniciada", detail: x.buildingType + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
