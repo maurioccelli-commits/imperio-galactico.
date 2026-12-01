@@ -58,7 +58,7 @@ export function adminPrepareErrorMessage(error: unknown): string {
   if (message === "MODEL_NOT_AVAILABLE") return "Modelo no disponible.";
   if (message === "MODEL_READ_ONLY") return ADMIN_READ_ONLY_REASON;
   if (message === "MODEL_WITHOUT_ID") return "El modelo no tiene un identificador administrable.";
-  if (/^(?:Los datos deben ser un objeto JSON\.|Los datos del ajuste deben ser un objeto\.|El recurso indicado no está permitido\.|La cantidad debe ser un entero distinto de cero; usá positivo para entregar y negativo para retirar\.|La cantidad excede el límite admitido\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
+  if (/^(?:Los datos deben ser un objeto JSON\.|Los datos del ajuste deben ser un objeto\.|Los datos del ajuste de naves deben ser un objeto\.|La cantidad de naves debe ser un entero distinto de cero; positiva para entregar y negativa para retirar\.|La cantidad de naves excede el límite admitido\.|El recurso indicado no está permitido\.|La cantidad debe ser un entero distinto de cero; usá positivo para entregar y negativo para retirar\.|La cantidad excede el límite admitido\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
   return "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente.";
 }
 
@@ -520,6 +520,17 @@ export function parseAdminResourceAdjustment(data: unknown) {
   return { resource: value.resource, delta };
 }
 
+export function parseAdminShipAdjustment(data: unknown) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Los datos del ajuste de naves deben ser un objeto.");
+  const value = data as Record<string, unknown>;
+  if (typeof value.delta !== "string" || !/^-?[0-9]+$/.test(value.delta) || value.delta === "0" || value.delta === "-0") {
+    throw new Error("La cantidad de naves debe ser un entero distinto de cero; positiva para entregar y negativa para retirar.");
+  }
+  const delta = BigInt(value.delta);
+  if (delta > 2147483647n || delta < -2147483647n) throw new Error("La cantidad de naves excede el límite admitido.");
+  return { delta: Number(delta) };
+}
+
 export function validateAdminDomainValues(modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
   if (modelName === "Player") {
@@ -869,7 +880,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
     const model = adminWritableModel(payload.model);
-    if ((model.name === "Planet" && payload.operation !== "adjustResources") || (model.name === "Ship" && !["create", "update", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
+    if ((model.name === "Planet" && payload.operation !== "adjustResources") || (model.name === "Ship" && !["create", "update", "adjustQuantity", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -891,6 +902,17 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         await validateAdminJobConsistency(tx, model.name, data, before);
         validateAdminDomainValues(model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
+      } else if (payload.operation === "adjustQuantity") {
+        if (model.name !== "Ship") throw new Error("MODEL_READ_ONLY");
+        const adjustment = parseAdminShipAdjustment(payload.data);
+        await validateAdminOwnershipConsistency(tx, model.name, {}, before);
+        const next = before.quantity + adjustment.delta;
+        if (next < 0) throw new Error("ADMIN_SHIP_QUANTITY_INSUFFICIENT");
+        if (next > 2147483647) throw new Error("ADMIN_SHIP_QUANTITY_OVERFLOW");
+        after = await delegate.update({
+          where: { [idField.name]: payload.recordId },
+          data: { quantity: { increment: adjustment.delta } }
+        });
       } else if (payload.operation === "adjustResources") {
         if (model.name !== "Planet") throw new Error("MODEL_READ_ONLY");
         const adjustment = parseAdminResourceAdjustment(payload.data);
@@ -1123,9 +1145,10 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
       ]);
       records = items; total = count;
     } else if (moduleName === "fleet") {
-      const [items, count] = await Promise.all([
+      const [items, count, availablePlanets] = await Promise.all([
         prisma.ship.findMany({ where: { playerId }, include: { planet: { select: { id: true, name: true } } }, orderBy: [{ planetId: "asc" }, { shipType: "asc" }], skip: boundedSkip, take: limit }),
-        prisma.ship.count({ where: { playerId } })
+        prisma.ship.count({ where: { playerId } }),
+        prisma.planet.findMany({ where: { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] }, select: { id: true, name: true, isMainPlanet: true }, orderBy: [{ isMainPlanet: "desc" }, { name: "asc" }] })
       ]); records = items; total = count;
     } else if (moduleName === "technologies") {
       const [items, count] = await Promise.all([
@@ -1165,7 +1188,7 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
     } else {
       return res.status(404).json({ error: "Módulo administrativo no disponible." });
     }
-    return res.json({ module: moduleName, records: adminSafe(records), total, limit, offset: boundedSkip });
+    return res.json({ module: moduleName, records: adminSafe(records), total, limit, offset: boundedSkip, ...(moduleName === "fleet" ? { availablePlanets: adminSafe(availablePlanets) } : {}) });
   } catch (error) {
     console.error("Admin player module failed:", error);
     res.status(503).json({ error: "No se pudo cargar el módulo solicitado." });
@@ -1270,21 +1293,24 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     const operation = req.body?.operation;
     const modelName = req.body?.model;
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-    if (!["create", "update", "delete", "adjustResources"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
+    if (!["create", "update", "delete", "adjustResources", "adjustQuantity"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
     const model = adminWritableModel(modelName);
-    if ((model.name === "Planet" && operation !== "adjustResources") || (model.name === "Ship" && !["create", "update", "delete"].includes(operation))) return res.status(409).json({ error: "En esta etapa los recursos se ajustan por cantidades desde Materiales; las naves se administran desde su módulo." });
+    if ((model.name === "Planet" && operation !== "adjustResources") || (model.name === "Ship" && !["create", "adjustQuantity"].includes(operation))) return res.status(409).json({ error: "En esta etapa los recursos y las naves se ajustan por cantidades desde sus módulos." });
     if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
       return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     }
     const idField = idFieldFor(model);
     const recordId = typeof req.body?.recordId === "string" ? req.body.recordId : null;
     let data: any = null;
-    if (operation === "create" || operation === "update" || operation === "adjustResources") {
+    if (operation === "create" || operation === "update" || operation === "adjustResources" || operation === "adjustQuantity") {
       if (!req.body?.data || typeof req.body.data !== "object" || Array.isArray(req.body.data)) return res.status(400).json({ error: "Los datos deben ser un objeto JSON." });
       if (operation === "adjustResources") {
         if (model.name !== "Planet") return res.status(409).json({ error: "Los ajustes de cantidades solo están disponibles para recursos planetarios." });
         parseAdminResourceAdjustment(req.body.data);
+      } else if (operation === "adjustQuantity") {
+        if (model.name !== "Ship") return res.status(409).json({ error: "El ajuste de cantidades solo está disponible para naves." });
+        parseAdminShipAdjustment(req.body.data);
       } else {
         parseAdminData(model, req.body.data, operation);
       }
@@ -1372,6 +1398,8 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "ADMIN_DELETE_REQUIRES_CASCADE_REVIEW") return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     if (message === "ADMIN_RESOURCE_BALANCE_INSUFFICIENT") return res.status(409).json({ error: "El planeta no tiene saldo suficiente para retirar esa cantidad. No se aplicaron cambios." });
     if (message === "ADMIN_RESOURCE_BALANCE_OVERFLOW") return res.status(409).json({ error: "El saldo resultante supera el límite admitido. No se aplicaron cambios." });
+    if (message === "ADMIN_SHIP_QUANTITY_INSUFFICIENT") return res.status(409).json({ error: "No hay suficientes naves de ese tipo para retirar esa cantidad. No se aplicaron cambios." });
+    if (message === "ADMIN_SHIP_QUANTITY_OVERFLOW") return res.status(409).json({ error: "La cantidad resultante supera el límite admitido. No se aplicaron cambios." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
   }
@@ -1420,6 +1448,14 @@ function renderModule(module,data){
   const root=$("player-snapshot");const rows=data.records||[];
   if(module==="activity"){
    const events=data.events||[];root.innerHTML='<div class="snap-muted">Fecha '+esc(data.date)+' · '+esc(data.timezone)+' · '+esc(data.total)+' acontecimientos</div>'+(events.length?events.map(x=>'<div class="module-record"><small>'+esc(new Date(x.at).toLocaleString("es-AR"))+' · '+esc(x.type)+'</small><b>'+esc(x.title)+'</b>'+esc(x.detail)+'</div>').join(''):'<div class="module-empty">No hay acontecimientos registrados para esa fecha.</div>')+modulePager(module,data);bindModulePager(module,data);return;
+  }
+  if(module==="fleet"){
+   const shipNames={scout:"Exploradora",colonizer:"Colonizadora",transport:"Transporte",fighter:"Caza interceptor",corvette:"Corbeta",frigate:"Fragata",cruiser:"Crucero"};
+   const planetOptions=(data.availablePlanets||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(p.isMainPlanet?' · Capital':'')+'</option>').join('');
+   const shipOptions=Object.entries(shipNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
+   root.innerHTML='<div class="snap-muted">Inventario de naves · '+esc(data.total)+' registros. Las entregas y retiradas se aplican sobre la cantidad vigente.</div><section class="snap-section"><b>Entregar naves</b><div class="snap-grid"><label>Planeta<select id="admin-ship-planet">'+planetOptions+'</select></label><label>Tipo de nave<select id="admin-ship-type">'+shipOptions+'</select></label><label>Cantidad<input id="admin-ship-quantity" type="number" min="1" max="2147483647" step="1" value="1"></label></div><div class="buttons"><button class="secondary" id="admin-ship-grant" '+(planetOptions?'':'disabled')+'>Entregar naves</button></div></section>'+rows.map(ship=>'<section class="snap-section"><b>'+esc(shipNames[ship.shipType]||ship.shipType)+' · '+esc(ship.quantity)+'</b><div class="snap-muted">'+esc(ship.planet?.name||'Planeta sin nombre')+'</div><div class="buttons"><button class="secondary" data-adjust-ship="'+esc(ship.id)+'">Entregar o retirar cantidad</button></div></section>').join('')||'<div class="module-empty">No hay naves en el inventario.</div>';root.innerHTML+=modulePager(module,data);bindModulePager(module,data);
+   root.querySelector("#admin-ship-grant")?.addEventListener("click",async()=>{const planetId=root.querySelector("#admin-ship-planet")?.value;const shipType=root.querySelector("#admin-ship-type")?.value;const quantity=Number(root.querySelector("#admin-ship-quantity")?.value);if(!planetId||!shipType||!Number.isSafeInteger(quantity)||quantity<1){say("Elegí planeta, tipo de nave y una cantidad entera positiva.",true);return}try{selectedModel="Ship";$("model").value="Ship";selectedId=null;await confirmAction("create",{playerId:$("player-select").value,planetId,shipType,quantity});await loadPlayerModule("fleet")}catch(error){say(error.message,true)}});
+   root.querySelectorAll("[data-adjust-ship]").forEach(button=>button.addEventListener("click",async()=>{const ship=rows.find(item=>item.id===button.dataset.adjustShip);if(!ship)return;const delta=window.prompt("Cantidad para "+(shipNames[ship.shipType]||ship.shipType)+" en "+(ship.planet?.name||"el planeta")+". Usá un número positivo para entregar o negativo para retirar.");if(!delta)return;try{selectedModel="Ship";$("model").value="Ship";selectedId=ship.id;await confirmAction("adjustQuantity",{delta:delta.trim()});await loadPlayerModule("fleet")}catch(error){say(error.message,true)}}));return;
   }
   if(module==="materials"){
    root.innerHTML='<div class="snap-muted">Materiales de '+data.total+' planetas. Los saldos se consultan únicamente al abrir este módulo. Los ajustes se aplican por cantidad, sin reemplazar el saldo.</div>'+rows.map(p=>'<section class="snap-section"><h3 style="margin:0 0 8px">'+esc(p.name)+(p.isMainPlanet?' · Capital':'')+'</h3><div class="snap-grid">'+[['Hierro','iron'],['Titanio','titanium'],['Uranio','uranium'],['Cristal','crystal'],['Combustible','fuel'],['Alimentos','food'],['Créditos','credits'],['Energía','energy'],['Población','population'],['Trabajadores','workers']].map(([label,key])=>'<div class="snap-card"><small>'+label+'</small><b>'+esc(Number(p[key]||0).toLocaleString("es-AR"))+'</b></div>').join('')+'</div><small class="snap-muted">ID de planeta: '+esc(p.id)+'</small><div class="buttons"><button class="secondary" data-adjust-planet="'+esc(p.id)+'">Entregar o retirar recursos</button></div></section>').join('')||'<div class="module-empty">No hay planetas propios.</div>';root.innerHTML+=modulePager(module,data);bindModulePager(module,data);root.querySelectorAll("[data-adjust-planet]").forEach(button=>button.addEventListener("click",async()=>{const planet=rows.find(item=>item.id===button.dataset.adjustPlanet);if(!planet)return;selectedModel="Planet";$("model").value="Planet";selectedId=planet.id;const resource=window.prompt("Recurso: iron, titanium, uranium, crystal, fuel, food, credits o energy");if(!resource)return;const delta=window.prompt("Cantidad entera: positiva para entregar, negativa para retirar");if(!delta)return;try{await confirmAction("adjustResources",{resource:resource.trim(),delta:delta.trim()});await loadPlayerModule("materials")}catch(error){say(error.message,true)}}));return;
