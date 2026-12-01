@@ -257,9 +257,13 @@ test("admin editor keeps the main-planet flag consistent with capital ownership"
     validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: "player-a", mainOwnerId: null }),
     /no puede tener ownerId/
   );
-  await assert.rejects(
-    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: "player-a" }, { isMainPlanet: false }),
-    /marcado como capital/
+  // Updating a former neutral/capital world to a consistent capital
+  // is valid because the merged record has isMainPlanet=true.
+  await validateAdminOwnershipConsistency(
+    {},
+    "Planet",
+    { isMainPlanet: true, ownerId: null, mainOwnerId: "player-a" },
+    { isMainPlanet: false }
   );
 });
 
