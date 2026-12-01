@@ -3,6 +3,16 @@ import assert from "node:assert/strict";
 import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
+test("exploration collections use independent bounded pagination offsets", () => {
+  const missions = parseAdminPagination("40", "80", 40, 100);
+  const systems = parseAdminPagination("40", "0", 40, 100);
+  const planets = parseAdminPagination("40", "120", 40, 100);
+  assert.deepEqual([missions.limit, missions.offset], [40, 80]);
+  assert.deepEqual([systems.limit, systems.offset], [40, 0]);
+  assert.deepEqual([planets.limit, planets.offset], [40, 120]);
+  assert.equal(parseAdminPagination("40", "-1", 40, 100).offset, 0);
+});
+
 test("activity day boundaries use Argentina local midnight and reject invalid dates", () => {
   const range = parseArgentinaAdminDay("2026-11-30");
   assert.equal(range.start.toISOString(), "2026-11-30T03:00:00.000Z");
