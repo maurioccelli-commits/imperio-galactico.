@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -53,6 +53,19 @@ test("historical audit backfill handles main ownership, unowned planets, and del
   assert.deepEqual(assignments.get("free-planet-job"), []);
   assert.deepEqual(assignments.get("main-owner-delete"), ["player-main"]);
   assert.deepEqual(assignments.get("after-delete-job"), []);
+});
+
+test("historical audit backfill flags same-timestamp ownership changes as ambiguous", () => {
+  const at = new Date("2026-11-30T14:00:00.000Z");
+  const entries = [
+    { id: "planet-a-transfer-1", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1" }, afterData: { id: "planet-a", ownerId: "player-2" }, createdAt: at },
+    { id: "planet-a-transfer-2", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2" }, afterData: { id: "planet-a", ownerId: "player-3" }, createdAt: at },
+    { id: "planet-b-transfer", modelName: "Planet", recordId: "planet-b", beforeData: { id: "planet-b", ownerId: "player-4" }, afterData: { id: "planet-b", ownerId: "player-5" }, createdAt: at },
+    { id: "planet-a-later", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-3" }, afterData: { id: "planet-a", ownerId: "player-4" }, createdAt: new Date(at.getTime() + 1) }
+  ];
+  assert.deepEqual([...adminAuditAmbiguousOwnershipEntries(entries)].sort(), [
+    "planet-a-transfer-1", "planet-a-transfer-2"
+  ]);
 });
 
 test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
