@@ -158,7 +158,7 @@ telegramAuthRouter.post("/bootstrap-test-commander", requireTelegram, async (req
           mainOwnerId: created.id,
           isMainPlanet: true,
           name: "Capital de Aetheriusar",
-          size: "mediano"
+          // Conserva el tamaño real del planeta semillado en la galaxia de pruebas.
         }
       });
       if (assigned.count !== 1) throw new Error("TEST_BOOTSTRAP_CAPITAL_RACE");
