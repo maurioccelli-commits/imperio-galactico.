@@ -236,7 +236,7 @@ test("admin editor rejects invalid numeric values and immutable identifiers", ()
 test("admin console keeps exploration intelligence and competitive rankings read-only", () => {
   for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant"]) {
     assert.doesNotThrow(() => adminModel(model), model + " remains inspectable");
-    assert.throws(() => adminWritableModel(model), /solo puede modificarse mediante las reglas propias del juego/);
+    assert.throws(() => adminWritableModel(model), /MODEL_READ_ONLY/);
   }
   for (const model of ["Planet", "Ship", "FleetMovement", "GalacticEvent"]) {
     assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable");
