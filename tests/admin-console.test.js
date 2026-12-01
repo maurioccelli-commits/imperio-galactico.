@@ -242,10 +242,9 @@ test("admin editor prevents a planet from having colony and capital owners simul
 });
 
 test("admin editor keeps the main-planet flag consistent with capital ownership", async () => {
-  await assert.rejects(
-    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: null }),
-    /debe tener mainOwnerId/
-  );
+  // A former capital may be unowned after its player is deleted (the
+  // optional Player relation is cleared by the database).
+  await validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: null });
   await assert.rejects(
     validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: false, ownerId: null, mainOwnerId: "player-a" }),
     /marcado como capital/
@@ -253,6 +252,10 @@ test("admin editor keeps the main-planet flag consistent with capital ownership"
   await assert.rejects(
     validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: "player-a", mainOwnerId: "player-a" }),
     /simultáneamente/
+  );
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: "player-a", mainOwnerId: null }),
+    /no puede tener ownerId/
   );
   await assert.rejects(
     validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: "player-a" }, { isMainPlanet: false }),
