@@ -203,10 +203,20 @@ export function adminAuditAmbiguousOwnershipEntries(
   const groups = new Map<string, { planetId: string; timestamp: number; ownershipEntryIds: Set<string> }>();
   const snapshotObject = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const ownershipState = (snapshot: Record<string, unknown> | null): string | null => {
+    if (!snapshot) return null;
+    return JSON.stringify([snapshot.ownerId ?? null, snapshot.mainOwnerId ?? null]);
+  };
   for (const entry of entries) {
     if (entry.modelName !== "Planet") continue;
     const before = snapshotObject(entry.beforeData);
     const after = snapshotObject(entry.afterData);
+    const beforeState = ownershipState(before);
+    const afterState = ownershipState(after);
+    const ownershipChanged = beforeState !== afterState &&
+      ((before && (before.ownerId != null || before.mainOwnerId != null)) ||
+       (after && (after.ownerId != null || after.mainOwnerId != null)));
+    if (!ownershipChanged) continue;
     const planetId = entry.recordId ?? (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
     if (!planetId || !(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime())) continue;
     const timestamp = entry.createdAt.getTime();
