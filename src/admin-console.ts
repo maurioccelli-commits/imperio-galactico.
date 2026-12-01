@@ -230,6 +230,7 @@ export function adminAuditAmbiguousOwnershipEntries(
     if (group.ownershipEntryIds.size < 2) continue;
     for (const id of group.ownershipEntryIds) ambiguous.add(id);
     for (const entry of entries) {
+      if (entry.modelName === "Planet") continue;
       if (!(entry.createdAt instanceof Date) || entry.createdAt.getTime() !== group.timestamp) continue;
       const before = snapshotObject(entry.beforeData);
       const after = snapshotObject(entry.afterData);
