@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
+
+test("activity day boundaries use Argentina local midnight and reject invalid dates", () => {
+  const range = parseArgentinaAdminDay("2026-11-30");
+  assert.equal(range.start.toISOString(), "2026-11-30T03:00:00.000Z");
+  assert.equal(range.end.toISOString(), "2026-12-01T03:00:00.000Z");
+  assert.throws(() => parseArgentinaAdminDay("2026-02-30"), /INVALID_ACTIVITY_DATE/);
+  assert.throws(() => parseArgentinaAdminDay("30-11-2026"), /INVALID_ACTIVITY_DATE/);
+  assert.throws(() => parseArgentinaAdminDay(undefined), /INVALID_ACTIVITY_DATE/);
+});
 
 test("admin pagination clamps limits and offsets and rejects malformed query values", () => {
   assert.deepEqual(parseAdminPagination("25", "50"), { limit: 25, offset: 50 });
