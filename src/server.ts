@@ -14,7 +14,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet, isNeutralPirateBase } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -830,15 +830,16 @@ async function settleFleetMovements(playerId: string) {
     if(!arrival.success){await tx.fleetMovement.update({where:{id:current.id},data:{status:"failed"}});return;}
    } else if(current.missionType==="pirate_raid"){
     const defenderPlayerId=target.mainOwnerId||target.ownerId;
-    // Toda flota pirata que sobreviva debe volver a su origen, incluso si el
-    // planeta cambió de dueño o alguno de los sistemas ya no está disponible.
+    // Las naves piratas nunca se depositan directamente en una base que
+    // haya sido colonizada. Si falta una ruta, quedan en un retorno pendiente.
     const returnPirateFleet=async(survivors:Record<string,number>)=>{
      const alive=Object.fromEntries(Object.entries(survivors).filter(([,qty])=>Number(qty)>0));
      if(!Object.keys(alive).length)return;
-     const home=await tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}});
-     if(!home)return;
-     const meeting=await tx.planet.findUnique({where:{id:target.id},include:{system:true}});
-     if(home.system&&meeting?.system){
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:current.originPlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:target.id},include:{system:true}})
+     ]);
+     if(home?.system&&meeting?.system){
       const route=await calculateHyperlaneDistance(playerId,meeting.system,home.system,tx);
       const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
       const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
@@ -849,11 +850,20 @@ async function settleFleetMovements(playerId: string) {
       }});
       return;
      }
-     for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({
-      where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},
-      create:{playerId,planetId:home.id,shipType:type,quantity:qty},
-      update:{quantity:{increment:qty}}
-     });
+     if(home&&isNeutralPirateBase(home.ownerId,home.mainOwnerId)){
+      for(const [type,qty] of Object.entries(alive))await tx.ship.upsert({
+       where:{playerId_planetId_shipType:{playerId,planetId:home.id,shipType:type}},
+       create:{playerId,planetId:home.id,shipType:type,quantity:qty},
+       update:{quantity:{increment:qty}}
+      });
+      return;
+     }
+     // Sin base neutral ni ruta válida, conservar las naves en un movimiento
+     // de espera. pirate_return buscará una guarida neutral al reintentarlo.
+     await tx.fleetMovement.create({data:{
+      playerId,originPlanetId:target.id,targetPlanetId:target.id,missionType:"pirate_return",
+      fleet:alive,distance:0,travelSeconds:60,arrivesAt:new Date(Date.now()+60_000)
+     }});
     };
     if(!defenderPlayerId||defenderPlayerId===playerId){
      await returnPirateFleet(fleet);
