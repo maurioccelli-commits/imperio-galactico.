@@ -61,3 +61,8 @@ export function fleetMovementRetryAt(now: Date, delaySeconds = 900): Date {
 export function shouldReturnPirateInterceptionFleet(interceptorWon: boolean, survivingColonizers: number): boolean {
   return interceptorWon || survivingColonizers <= 0;
 }
+
+
+export function isNeutralPirateBase(ownerId: string | null | undefined, mainOwnerId: string | null | undefined): boolean {
+  return ownerId == null && mainOwnerId == null;
+}
