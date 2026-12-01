@@ -110,6 +110,7 @@ export function buildAdminAuditAffectedPlayers(
 ): Map<string, string[]> {
   const planetOwners = new Map<string, Set<string>>();
   const assignments = new Map<string, string[]>();
+  const ambiguousEntries = adminAuditAmbiguousOwnershipEntries(entries);
   const snapshotObject = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   const addPlayer = (players: Set<string>, value: unknown) => {
@@ -127,16 +128,20 @@ export function buildAdminAuditAffectedPlayers(
       for (const field of ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"]) {
         addPlayer(players, snapshot[field]);
       }
-      if (typeof snapshot.planetId === "string") {
+      if (typeof snapshot.planetId === "string" && !ambiguousEntries.has(entry.id)) {
         for (const owner of planetOwners.get(snapshot.planetId) ?? []) players.add(owner);
       }
     }
     if (entry.modelName === "Player" && entry.recordId) players.add(entry.recordId);
     if (entry.modelName === "Planet") {
-      if (entry.recordId) {
+      if (entry.recordId && !ambiguousEntries.has(entry.id)) {
         for (const owner of planetOwners.get(entry.recordId) ?? []) players.add(owner);
       }
-      for (const snapshot of [before, after]) {
+      if (ambiguousEntries.has(entry.id)) {
+        const planetId = entry.recordId ??
+          (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
+        if (planetId) planetOwners.delete(planetId);
+      } else for (const snapshot of [before, after]) {
         if (snapshot && typeof snapshot.id === "string") {
           const id = snapshot.id;
           if (snapshot.ownerId === null && snapshot.mainOwnerId === null) {
