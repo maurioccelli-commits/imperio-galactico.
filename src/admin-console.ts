@@ -21,7 +21,7 @@ export function adminPrepareErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (message === "MODEL_NOT_AVAILABLE") return "Modelo no disponible.";
   if (message === "MODEL_WITHOUT_ID") return "El modelo no tiene un identificador administrable.";
-  if (/^(?:Los datos deben ser un objeto JSON\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
+  if (/^(?:Los datos deben ser un objeto JSON\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
   return "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente.";
 }
 
@@ -386,7 +386,10 @@ export function adminSafe(value: any): any {
 }
 
 function parseScalar(field: any, value: any): any {
-  if (value === null && !field.isRequired) return field.type === "Json" ? Prisma.DbNull : null;
+  if (value === null) {
+    if (!field.isRequired) return field.type === "Json" ? Prisma.DbNull : null;
+    if (field.type !== "Json") throw new Error("El campo " + field.name + " no puede ser nulo.");
+  }
   if (field.type === "String") {
     if (typeof value !== "string") throw new Error("El campo " + field.name + " debe ser texto.");
     return value;
