@@ -79,23 +79,30 @@ test("admin resource adjustments use atomic deltas, are audited, and single-use"
     assert.equal(granted.model, "Ship");
     assert.equal(granted.record.quantity, 3);
 
-    const shipUpdatePayload = {
-      operation: "update", model: "Ship", recordId: shipId,
-      data: { quantity: 0 }, reason: "Integration ship withdrawal"
-    };
-    const shipUpdateToken = await prepare(shipUpdatePayload);
-    const withdrawn = await executeAdminAction(db, shipUpdateToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    const shipGrantAdjustment = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "2" }, reason: "Integration add ships by delta"
+    });
+    const increased = await executeAdminAction(db, shipGrantAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    assert.equal(increased.record.quantity, 5);
+
+    const shipWithdrawAdjustment = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "-5" }, reason: "Integration remove ships by delta"
+    });
+    const withdrawn = await executeAdminAction(db, shipWithdrawAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
     assert.equal(withdrawn.record.quantity, 0);
     assert.equal((await db.ship.findUnique({ where: { id: shipId } })).quantity, 0);
 
-    const shipDeletePayload = {
-      operation: "delete", model: "Ship", recordId: shipId,
-      data: null, reason: "Integration ship record removal"
-    };
-    const shipDeleteToken = await prepare(shipDeletePayload);
-    const deleted = await executeAdminAction(db, shipDeleteToken, adminTelegramId, "ELIMINAR", "a1b2c3d4e5f6");
-    assert.equal(deleted.record, null);
-    assert.equal(await db.ship.findUnique({ where: { id: shipId } }), null);
+    const excessiveWithdrawal = await prepare({
+      operation: "adjustQuantity", model: "Ship", recordId: shipId,
+      data: { delta: "-1" }, reason: "Integration reject excessive ship withdrawal"
+    });
+    await assert.rejects(
+      executeAdminAction(db, excessiveWithdrawal, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6"),
+      /ADMIN_SHIP_QUANTITY_INSUFFICIENT/
+    );
+    assert.equal((await db.ship.findUnique({ where: { id: shipId } })).quantity, 0);
     assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, modelName: "Ship" } }), 3);
   } finally {
     await db.adminAuditLog.deleteMany({ where: { adminTelegramId } }).catch(() => {});
