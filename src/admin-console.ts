@@ -506,6 +506,20 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   return output;
 }
 
+export function parseAdminResourceAdjustment(data: unknown) {
+  const allowed = new Set(["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy"]);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Los datos del ajuste deben ser un objeto.");
+  const value = data as Record<string, unknown>;
+  if (typeof value.resource !== "string" || !allowed.has(value.resource)) throw new Error("El recurso indicado no está permitido.");
+  if (typeof value.delta !== "string" || !/^-?\\d+$/.test(value.delta) || value.delta === "-0" || value.delta === "0") {
+    throw new Error("La cantidad debe ser un entero distinto de cero; usá positivo para entregar y negativo para retirar.");
+  }
+  const delta = BigInt(value.delta);
+  const max = 9223372036854775807n;
+  if (delta > max || delta < -max) throw new Error("La cantidad excede el límite admitido.");
+  return { resource: value.resource, delta };
+}
+
 export function validateAdminDomainValues(modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
   if (modelName === "Player") {
@@ -855,7 +869,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
     const model = adminWritableModel(payload.model);
-    if ((model.name === "Planet" && payload.operation !== "update") || (model.name === "Ship" && !["create", "update", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
+    if ((model.name === "Planet" && !["update", "adjustResources"].includes(payload.operation)) || (model.name === "Ship" && !["create", "update", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -877,6 +891,18 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         await validateAdminJobConsistency(tx, model.name, data, before);
         validateAdminDomainValues(model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
+      } else if (payload.operation === "adjustResources") {
+        if (model.name !== "Planet") throw new Error("MODEL_READ_ONLY");
+        const adjustment = parseAdminResourceAdjustment(payload.data);
+        await validateAdminOwnershipConsistency(tx, model.name, {}, before);
+        const current = BigInt(before[adjustment.resource] ?? 0);
+        const next = current + adjustment.delta;
+        if (next < 0n) throw new Error("ADMIN_RESOURCE_BALANCE_INSUFFICIENT");
+        if (next > 9223372036854775807n) throw new Error("ADMIN_RESOURCE_BALANCE_OVERFLOW");
+        after = await delegate.update({
+          where: { [idField.name]: payload.recordId },
+          data: { [adjustment.resource]: { increment: adjustment.delta } }
+        });
       } else if (payload.operation === "delete") {
         const protectionReason = adminDeleteProtectionReason(model.name);
         if (protectionReason) throw new Error("ADMIN_DELETE_REQUIRES_CASCADE_REVIEW");
@@ -1244,19 +1270,24 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     const operation = req.body?.operation;
     const modelName = req.body?.model;
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-    if (!["create", "update", "delete"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
+    if (!["create", "update", "delete", "adjustResources"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
     const model = adminWritableModel(modelName);
-    if ((model.name === "Planet" && operation !== "update") || (model.name === "Ship" && !["create", "update", "delete"].includes(operation))) return res.status(409).json({ error: "En esta etapa solo se permiten ajustes de recursos y naves." });
+    if ((model.name === "Planet" && !["update", "adjustResources"].includes(operation)) || (model.name === "Ship" && !["create", "update", "delete"].includes(operation))) return res.status(409).json({ error: "En esta etapa solo se permiten ajustes de recursos y naves." });
     if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
       return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     }
     const idField = idFieldFor(model);
     const recordId = typeof req.body?.recordId === "string" ? req.body.recordId : null;
     let data: any = null;
-    if (operation === "create" || operation === "update") {
+    if (operation === "create" || operation === "update" || operation === "adjustResources") {
       if (!req.body?.data || typeof req.body.data !== "object" || Array.isArray(req.body.data)) return res.status(400).json({ error: "Los datos deben ser un objeto JSON." });
-      parseAdminData(model, req.body.data, operation);
+      if (operation === "adjustResources") {
+        if (model.name !== "Planet") return res.status(409).json({ error: "Los ajustes de cantidades solo están disponibles para recursos planetarios." });
+        parseAdminResourceAdjustment(req.body.data);
+      } else {
+        parseAdminData(model, req.body.data, operation);
+      }
       data = req.body.data;
     }
     if (operation !== "create") {
@@ -1389,7 +1420,7 @@ function renderModule(module,data){
    const events=data.events||[];root.innerHTML='<div class="snap-muted">Fecha '+esc(data.date)+' · '+esc(data.timezone)+' · '+esc(data.total)+' acontecimientos</div>'+(events.length?events.map(x=>'<div class="module-record"><small>'+esc(new Date(x.at).toLocaleString("es-AR"))+' · '+esc(x.type)+'</small><b>'+esc(x.title)+'</b>'+esc(x.detail)+'</div>').join(''):'<div class="module-empty">No hay acontecimientos registrados para esa fecha.</div>')+modulePager(module,data);bindModulePager(module,data);return;
   }
   if(module==="materials"){
-   root.innerHTML='<div class="snap-muted">Materiales de '+data.total+' planetas. Los saldos se consultan únicamente al abrir este módulo.</div>'+rows.map(p=>'<section class="snap-section"><h3 style="margin:0 0 8px">'+esc(p.name)+(p.isMainPlanet?' · Capital':'')+'</h3><div class="snap-grid">'+[['Hierro','iron'],['Titanio','titanium'],['Uranio','uranium'],['Cristal','crystal'],['Combustible','fuel'],['Alimentos','food'],['Créditos','credits'],['Energía','energy'],['Población','population'],['Trabajadores','workers']].map(([label,key])=>'<div class="snap-card"><small>'+label+'</small><b>'+esc(Number(p[key]||0).toLocaleString("es-AR"))+'</b></div>').join('')+'</div><small class="snap-muted">ID de planeta: '+esc(p.id)+'</small><div class="buttons"><button class="secondary" data-edit-planet="'+esc(p.id)+'">Editar saldos de este planeta</button></div></section>').join('')||'<div class="module-empty">No hay planetas propios.</div>';root.innerHTML+=modulePager(module,data);bindModulePager(module,data);root.querySelectorAll("[data-edit-planet]").forEach(button=>button.addEventListener("click",()=>{const planet=rows.find(item=>item.id===button.dataset.editPlanet);if(!planet)return;selectedModel="Planet";$("model").value="Planet";selectedId=planet.id;$("editor").value=JSON.stringify({id:planet.id,iron:String(planet.iron),titanium:String(planet.titanium),uranium:String(planet.uranium),crystal:String(planet.crystal),fuel:String(planet.fuel),food:String(planet.food),credits:String(planet.credits),energy:String(planet.energy)},null,2);$("editor-title").textContent="Saldos del planeta "+planet.name+" · modificá solo los recursos necesarios";$("reason").focus();$("editor").scrollIntoView({behavior:"smooth",block:"center"});say("Editor de materiales preparado. Indicá el motivo y guardá con el doble factor de Telegram.");}));return;
+   root.innerHTML='<div class="snap-muted">Materiales de '+data.total+' planetas. Los saldos se consultan únicamente al abrir este módulo. Los ajustes se aplican por cantidad, sin reemplazar el saldo.</div>'+rows.map(p=>'<section class="snap-section"><h3 style="margin:0 0 8px">'+esc(p.name)+(p.isMainPlanet?' · Capital':'')+'</h3><div class="snap-grid">'+[['Hierro','iron'],['Titanio','titanium'],['Uranio','uranium'],['Cristal','crystal'],['Combustible','fuel'],['Alimentos','food'],['Créditos','credits'],['Energía','energy'],['Población','population'],['Trabajadores','workers']].map(([label,key])=>'<div class="snap-card"><small>'+label+'</small><b>'+esc(Number(p[key]||0).toLocaleString("es-AR"))+'</b></div>').join('')+'</div><small class="snap-muted">ID de planeta: '+esc(p.id)+'</small><div class="buttons"><button class="secondary" data-adjust-planet="'+esc(p.id)+'">Entregar o retirar recursos</button></div></section>').join('')||'<div class="module-empty">No hay planetas propios.</div>';root.innerHTML+=modulePager(module,data);bindModulePager(module,data);root.querySelectorAll("[data-adjust-planet]").forEach(button=>button.addEventListener("click",async()=>{const planet=rows.find(item=>item.id===button.dataset.adjustPlanet);if(!planet)return;selectedModel="Planet";$("model").value="Planet";selectedId=planet.id;const resource=window.prompt("Recurso: iron, titanium, uranium, crystal, fuel, food, credits o energy");if(!resource)return;const delta=window.prompt("Cantidad entera: positiva para entregar, negativa para retirar");if(!delta)return;try{await confirmAction("adjustResources",{resource:resource.trim(),delta:delta.trim()});await loadPlayerModule("materials")}catch(error){say(error.message,true)}}));return;
   }
   if(module==="exploration"){
    const x=rows[0]||{};const sections=[["Expediciones",x.missions||[],["shipType","quantity","status","departedAt"],"missions","missionOffset","missionTotal"],["Sistemas descubiertos",x.discoveries||[],["system","discoveredAt"],"systems","discoveryOffset","discoveryTotal"],["Planetas descubiertos",x.planetDiscoveries||[],["planet","discoveredAt"],"planets","planetDiscoveryOffset","planetDiscoveryTotal"]];
