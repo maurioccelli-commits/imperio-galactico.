@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db.js";
 import { telegramAuthRouter, requireTelegram, requireLinkedPlayer, type AuthenticatedRequest } from "./telegram-auth.js";
 import { telegramBotRouter } from "./telegram-bot.js";
+import { startRetentionCleanupScheduler } from "./retention.js";
 import { registerTelegramWebhook } from "./telegram-webhook-registration.js";
 import { buildingDefinitions, costForLevel, durationForLevel, settlePlanetEconomy, storageCapacityFor } from "./economy.js";
 import { researchDefinitions, researchCost, researchDuration, settleResearch } from "./research.js";
@@ -1649,6 +1650,7 @@ function serialize(value: unknown): unknown {
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "0.0.0.0", () => {
   console.log(`Imperio Galáctico API escuchando en :${port}`);
+  startRetentionCleanupScheduler();
   void registerTelegramWebhook();
   if (process.env.APP_ENV === "testing" && process.env.ENABLE_AETHERIUSAR_TEST_GRANT === "true") {
     void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
