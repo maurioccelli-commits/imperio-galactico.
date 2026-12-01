@@ -252,6 +252,35 @@ test("admin editor protects planet ownership and galactic topology fields", () =
   assert.throws(() => parseAdminData(system, { sectorId: "sector-other" }, "create"), /no existe o no es un campo simple/);
 });
 
+test("admin editor prevents reassignment of existing game records", () => {
+  const cases = [
+    ["Ship", "playerId"],
+    ["Ship", "planetId"],
+    ["FleetMission", "playerId"],
+    ["FleetMission", "originPlanetId"],
+    ["FleetMovement", "playerId"],
+    ["FleetMovement", "originPlanetId"],
+    ["FleetMovement", "targetPlanetId"],
+    ["ResearchJob", "playerId"],
+    ["ResearchJob", "planetId"],
+    ["ResearchProgress", "playerId"],
+    ["Building", "planetId"],
+    ["ConstructionJob", "planetId"]
+  ];
+  for (const [modelName, field] of cases) {
+    const model = adminModel(modelName);
+    assert.throws(
+      () => parseAdminData(model, { [field]: "replacement-reference" }, "update"),
+      /no existe o no es un campo simple/,
+      modelName + "." + field + " must not be reassigned"
+    );
+    assert.doesNotThrow(
+      () => parseAdminData(model, { [field]: "replacement-reference" }, "create"),
+      modelName + "." + field + " remains available when creating a controlled record"
+    );
+  }
+});
+
 test("credential-like fields are redacted and cannot be edited through the console", () => {
   const player = adminModel("Player");
   const safe = adminSafe({ commanderName: "Comandante", legacyClaimTokenHash: "sensitive-hash" });
