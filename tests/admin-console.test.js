@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -20,6 +20,21 @@ test("activity day boundaries use Argentina local midnight and reject invalid da
   assert.throws(() => parseArgentinaAdminDay("2026-02-30"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay("30-11-2026"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay(undefined), /INVALID_ACTIVITY_DATE/);
+});
+
+test("historical audit backfill attributes planet activity across ownership changes", () => {
+  const assignments = buildAdminAuditAffectedPlayers([
+    { id: "planet-create", modelName: "Planet", recordId: "planet-1", beforeData: null, afterData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null } },
+    { id: "build-old-owner", modelName: "ConstructionJob", recordId: "job-1", beforeData: { planetId: "planet-1" }, afterData: null },
+    { id: "planet-transfer", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null } },
+    { id: "build-new-owner", modelName: "ConstructionJob", recordId: "job-2", beforeData: null, afterData: { planetId: "planet-1" } },
+    { id: "planet-delete", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null }, afterData: null }
+  ]);
+  assert.deepEqual(assignments.get("planet-create"), ["player-1"]);
+  assert.deepEqual(assignments.get("build-old-owner"), ["player-1"]);
+  assert.deepEqual(assignments.get("planet-transfer"), ["player-1", "player-2"]);
+  assert.deepEqual(assignments.get("build-new-owner"), ["player-2"]);
+  assert.deepEqual(assignments.get("planet-delete"), ["player-2"]);
 });
 
 test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
