@@ -87,6 +87,40 @@ export function paginateAdminActivityEvents<T extends { at: Date; id: string }>(
   return { events: ordered.slice(offset, offset + limit), total: ordered.length, limit, offset };
 }
 
+export interface AdminAuditKeysetCursor {
+  createdAt: Date;
+  id: string;
+}
+
+/**
+ * Stable keyset pagination for audit rows ordered by (createdAt, id).
+ * The id tie-breaker is mandatory because many audit entries can share a timestamp.
+ */
+export function buildAdminAuditKeysetWhere(cursor?: AdminAuditKeysetCursor | null) {
+  if (!cursor) return {};
+  if (!(cursor.createdAt instanceof Date) || !Number.isFinite(cursor.createdAt.getTime()) ||
+      typeof cursor.id !== "string" || cursor.id.trim().length === 0) {
+    throw new Error("INVALID_ADMIN_AUDIT_CURSOR");
+  }
+  return {
+    OR: [
+      { createdAt: { gt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, id: { gt: cursor.id } }
+    ]
+  };
+}
+
+export function adminAuditCursorFromEntry(
+  entry: { createdAt: Date; id: string } | null | undefined
+): AdminAuditKeysetCursor | null {
+  if (!entry) return null;
+  if (!(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime()) ||
+      typeof entry.id !== "string" || entry.id.trim().length === 0) {
+    throw new Error("INVALID_ADMIN_AUDIT_CURSOR");
+  }
+  return { createdAt: entry.createdAt, id: entry.id };
+}
+
 export function adminAuditPlanetIdsForPlayer(
   entries: Array<{ modelName: string; beforeData: unknown; afterData: unknown }>,
   playerId: string,
