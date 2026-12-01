@@ -470,6 +470,15 @@ export function parseAdminData(model: any, raw: any, operation: string) {
 
 export function validateAdminDomainValues(modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
+  if (modelName === "Player") {
+    const pirateIdentity = "Corsarios del Vacío";
+    if (existing.commanderName === pirateIdentity && merged.commanderName !== pirateIdentity) {
+      throw new Error("La identidad del NPC pirata está reservada y no puede renombrarse desde el editor administrativo.");
+    }
+    if (existing.commanderName !== pirateIdentity && merged.commanderName === pirateIdentity) {
+      throw new Error("Ese nombre está reservado para la flota NPC de Corsarios del Vacío.");
+    }
+  }
   const nonNegativeFields: Record<string, string[]> = {
     Planet: ["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy", "population", "workers"],
     Ship: ["quantity"],
