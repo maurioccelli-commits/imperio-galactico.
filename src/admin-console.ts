@@ -149,6 +149,10 @@ export function buildAdminAuditAffectedPlayers(
           }
         }
       }
+      // A deleted Planet has a before snapshot but no after snapshot.
+      if (before && typeof before.id === "string" && after === null) {
+        planetOwners.delete(before.id);
+      }
     }
     if (entry.modelName !== "Planet" && entry.recordId) {
       for (const owner of planetOwners.get(entry.recordId) ?? []) players.add(owner);
