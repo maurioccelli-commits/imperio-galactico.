@@ -129,6 +129,23 @@ test("same-time non-ownership planet edits cannot restore a conflicted owner tim
   assert.deepEqual(assignments.get("later-build"), []);
 });
 
+test("ambiguous audit classification flags same-time planet events without id-collision false positives", () => {
+  const at = new Date("2026-11-30T14:00:00.000Z");
+  const rows = [
+    { id: "transfer-1", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, createdAt: at },
+    { id: "transfer-2", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2", mainOwnerId: null }, afterData: { id: "planet-a", ownerId: "player-3", mainOwnerId: null }, createdAt: at },
+    { id: "job-on-planet", modelName: "ConstructionJob", recordId: "job-a", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: at },
+    { id: "unrelated-id-collision", modelName: "Ship", recordId: "planet-a", beforeData: { playerId: "player-9" }, afterData: null, createdAt: at },
+    { id: "later-job", modelName: "ConstructionJob", recordId: "job-b", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: new Date(at.getTime() + 1) }
+  ];
+  const ambiguous = adminAuditAmbiguousOwnershipEntries(rows);
+  assert.equal(ambiguous.has("transfer-1"), true);
+  assert.equal(ambiguous.has("transfer-2"), true);
+  assert.equal(ambiguous.has("job-on-planet"), true);
+  assert.equal(ambiguous.has("unrelated-id-collision"), false);
+  assert.equal(ambiguous.has("later-job"), false);
+});
+
 test("daily admin audit database predicate covers direct, snapshot, and historical planet references", () => {
   const day = { createdAt: { gte: new Date("2026-11-30T03:00:00.000Z"), lt: new Date("2026-12-01T03:00:00.000Z") } };
   const where = buildAdminAuditCandidatesWhere("player-1", new Set(["planet-old", "planet-current"]), day);
