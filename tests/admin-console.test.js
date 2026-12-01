@@ -369,11 +369,30 @@ test("admin editor rejects negative economic balances and invalid ship quantitie
   assert.throws(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 1.5 } }), /entero no negativo/);
 });
 
-test("admin editor accepts legitimate nonnegative resources and fleet metadata", () => {
-  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { distance: 12.5, travelSeconds: 900, fleet: { fighter: 2 } }));
+test("admin editor accepts legitimate fleet compositions and interception metadata", () => {
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { distance: 12.5, travelSeconds: 900, missionType: "transfer", fleet: { fighter: 2 } }));
   assert.doesNotThrow(() => validateAdminDomainValues("Planet", { iron: 0n, credits: 100n, population: 0 }));
   assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }));
-  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 3, _targetMovementId: "movement-1" } }));
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { missionType: "intercept", fleet: { fighter: 3, _targetMovementId: "movement-1" } }));
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { missionType: "colonize", fleet: { colonizer: 1, corvette: 2 } }));
+});
+
+test("admin editor rejects empty, unknown, zero-only and forged fleet composition fields", () => {
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: {} }), /al menos una nave/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { fighter: 0 } }), /al menos una nave/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { dreadnought: 1 } }), /tipo de nave desconocido/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { _arbitrary: 1 } }), /campo reservado/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { fighter: 1, _targetMovementId: "movement-1" } }), /metadatos de intercepción/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "intercept", fleet: { fighter: 1, _targetMovementId: 42 } }), /identificador de movimiento válido/);
+});
+
+test("admin editor restricts expedition and research records to real catalog definitions", () => {
+  assert.throws(() => validateAdminDomainValues("FleetMission", { shipType: "dreadnought" }), /nave exploradora válida/);
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMission", { shipType: "scout", quantity: 1 }));
+  assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "invented_technology", targetLevel: 1 }), /no existe en el catálogo/);
+  assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 6 }), /máximo permitido/);
+  assert.doesNotThrow(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 5 }));
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { targetLevel: 0 }), /al menos 1/);
 });
 
 test("admin editor validates merged numeric values when an update changes another field", () => {
