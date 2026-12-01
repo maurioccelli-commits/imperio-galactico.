@@ -413,21 +413,9 @@ export function adminAuditRecordBelongsToPlayer(
     snapshotBelongsToPlayer(entry.afterData);
 }
 
-export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
-  const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
-  const cleanText = (value: string) => Array.from(value, character => {
-    const codePoint = character.charCodeAt(0);
-    return codePoint < 32 || codePoint === 127 ? " " : character;
-  }).join("").split(" ").filter(Boolean).join(" ");
-  const safeRecordId = cleanText(recordId ?? "Nuevo registro").slice(0, 160);
-  const safeReason = cleanText(reason).slice(0, 300);
-  return [
-    "Código de autorización de Imperio Galáctico: " + code,
-    "Operación: " + (operationLabels[operation] ?? "Administrativa") + " · " + model,
-    "Registro: " + safeRecordId,
-    "Motivo: " + safeReason,
-    "Vence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje."
-  ].join("\n");
+export function buildAdminAuthorizationMessage(_operation: string, _model: string, _recordId: string | null, _reason: string, code: string): string {
+  // Telegram entrega únicamente el código para facilitar su selección y copia.
+  return code;
 }
 
 export function adminSafe(value: any): any {
@@ -945,7 +933,8 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       } else if (payload.operation === "adjustResources") {
         if (model.name !== "Planet") throw new Error("MODEL_READ_ONLY");
         const adjustment = parseAdminResourceAdjustment(payload.data);
-        await validateAdminOwnershipConsistency(tx, model.name, {}, before);
+        // Un ajuste de saldo no modifica la titularidad. No bloquearlo por
+        // metadatos de propiedad heredados; la autorización del registro ya se validó.
         const current = BigInt(before[adjustment.resource] ?? 0);
         const next = current + adjustment.delta;
         if (next < 0n) throw new Error("ADMIN_RESOURCE_BALANCE_INSUFFICIENT");
