@@ -534,6 +534,9 @@ export function parseAdminShipAdjustment(data: unknown) {
 
 export function validateAdminDomainValues(modelName: string, data: Record<string, any>, existing: Record<string, any> = {}) {
   const merged = { ...existing, ...data };
+  if (modelName === "Ship" && (typeof merged.shipType !== "string" || !Object.prototype.hasOwnProperty.call(shipCatalog, merged.shipType))) {
+    throw new Error("El tipo de nave indicado no existe en el catálogo imperial.");
+  }
   if (modelName === "Player") {
     const pirateIdentity = "Corsarios del Vacío";
     if (existing.commanderName === pirateIdentity && merged.commanderName !== pirateIdentity) {
