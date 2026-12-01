@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -11,6 +11,25 @@ test("exploration collections use independent bounded pagination offsets", () =>
   assert.deepEqual([systems.limit, systems.offset], [40, 0]);
   assert.deepEqual([planets.limit, planets.offset], [40, 120]);
   assert.equal(parseAdminPagination("40", "-1", 40, 100).offset, 0);
+});
+
+test("admin audit keyset cursor advances by timestamp and unique id without skipping ties", () => {
+  const first = buildAdminAuditKeysetWhere();
+  assert.deepEqual(first, {});
+  const cursor = { createdAt: new Date("2026-11-30T14:00:00.000Z"), id: "audit-2" };
+  assert.deepEqual(buildAdminAuditKeysetWhere(cursor), {
+    OR: [
+      { createdAt: { gt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, id: { gt: "audit-2" } }
+    ]
+  });
+  assert.deepEqual(adminAuditCursorFromEntry({ createdAt: cursor.createdAt, id: "audit-9" }), {
+    createdAt: cursor.createdAt, id: "audit-9"
+  });
+  assert.equal(adminAuditCursorFromEntry(null), null);
+  assert.throws(() => buildAdminAuditKeysetWhere({ createdAt: new Date("invalid"), id: "x" }), /INVALID_ADMIN_AUDIT_CURSOR/);
+  assert.throws(() => buildAdminAuditKeysetWhere({ createdAt: cursor.createdAt, id: " " }), /INVALID_ADMIN_AUDIT_CURSOR/);
+  assert.throws(() => adminAuditCursorFromEntry({ createdAt: cursor.createdAt, id: "" }), /INVALID_ADMIN_AUDIT_CURSOR/);
 });
 
 test("activity day boundaries use Argentina local midnight and reject invalid dates", () => {
