@@ -936,3 +936,12 @@ test("generic admin delete blocks entities whose deletion cascades into game rec
     assert.equal(adminDeleteProtectionReason(model), null);
   }
 });
+
+
+test("stage-one ship grants require a positive quantity and allow zero only when adjusting inventory", () => {
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: 0 }), /al menos una nave/);
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: -1 }), /no puede ser negativa/);
+  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }, { id: "ship-1", quantity: 3 }));
+  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 4 }));
+  assert.throws(() => validateAdminDomainValues("Ship", {}, { id: "ship-1", quantity: -1 }), /no puede ser negativo/);
+});
