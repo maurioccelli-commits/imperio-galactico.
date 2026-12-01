@@ -26,7 +26,7 @@ export async function runRetentionCleanup(client: any = prisma, now: Date = new 
     });
 
     const inactivePlayers = await tx.player.findMany({
-      where: { lastLoginAt: { lt: inactiveCutoff } },
+      where: { telegramId: { not: null }, lastLoginAt: { lt: inactiveCutoff } },
       select: { id: true }
     });
 
@@ -38,7 +38,7 @@ export async function runRetentionCleanup(client: any = prisma, now: Date = new 
       });
       // Re-check inactivity atomically before removing any account data. A captain
       // who logs in while this cleanup is running must keep the account and history.
-      const deleted = await tx.player.deleteMany({ where: { id: player.id, lastLoginAt: { lt: inactiveCutoff } } });
+      const deleted = await tx.player.deleteMany({ where: { id: player.id, telegramId: { not: null }, lastLoginAt: { lt: inactiveCutoff } } });
       if (deleted.count === 1) {
         await tx.battleReport.deleteMany({
           where: { OR: [{ attackerPlayerId: player.id }, { defenderPlayerId: player.id }] }
