@@ -79,16 +79,25 @@ test("admin resource adjustments use atomic deltas, are audited, and single-use"
     assert.equal(granted.model, "Ship");
     assert.equal(granted.record.quantity, 3);
 
+    const repeatedGrantToken = await prepare({
+      operation: "create", model: "Ship", recordId: null,
+      data: { playerId, planetId, shipType: "scout", quantity: 1 },
+      reason: "Integration repeated ship grant"
+    });
+    const repeatedGrant = await executeAdminAction(db, repeatedGrantToken, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
+    assert.equal(repeatedGrant.record.id, shipId);
+    assert.equal(repeatedGrant.record.quantity, 4);
+
     const shipGrantAdjustment = await prepare({
       operation: "adjustQuantity", model: "Ship", recordId: shipId,
       data: { delta: "2" }, reason: "Integration add ships by delta"
     });
     const increased = await executeAdminAction(db, shipGrantAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
-    assert.equal(increased.record.quantity, 5);
+    assert.equal(increased.record.quantity, 6);
 
     const shipWithdrawAdjustment = await prepare({
       operation: "adjustQuantity", model: "Ship", recordId: shipId,
-      data: { delta: "-5" }, reason: "Integration remove ships by delta"
+      data: { delta: "-6" }, reason: "Integration remove ships by delta"
     });
     const withdrawn = await executeAdminAction(db, shipWithdrawAdjustment, adminTelegramId, "CONFIRMAR", "a1b2c3d4e5f6");
     assert.equal(withdrawn.record.quantity, 0);
@@ -103,7 +112,7 @@ test("admin resource adjustments use atomic deltas, are audited, and single-use"
       /ADMIN_SHIP_QUANTITY_INSUFFICIENT/
     );
     assert.equal((await db.ship.findUnique({ where: { id: shipId } })).quantity, 0);
-    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, modelName: "Ship" } }), 3);
+    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, modelName: "Ship" } }), 4);
   } finally {
     await db.adminAuditLog.deleteMany({ where: { adminTelegramId } }).catch(() => {});
     await db.adminActionChallenge.deleteMany({ where: { adminTelegramId } }).catch(() => {});
