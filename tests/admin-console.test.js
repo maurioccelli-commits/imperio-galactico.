@@ -13,10 +13,13 @@ test("Telegram admin authorization identifies operation target and reason withou
 });
 
 test("Telegram admin authorization sanitizes control characters and labels new records", () => {
-  const message = buildAdminAuthorizationMessage("create", "Planet", null, "Crear\\nplaneta\\u0000 inicial", "abcdef123456");
+  const message = buildAdminAuthorizationMessage("create", "Planet", null, "Crear\nplaneta\u0000 inicial", "abcdef123456");
   assert.match(message, /Registro: Nuevo registro/);
   assert.match(message, /Motivo: Crear planeta inicial/);
-  assert.doesNotMatch(message, /[\\u0000-\\u001f\\u007f]/);
+  assert.equal(Array.from(message).some(character => {
+    const codePoint = character.charCodeAt(0);
+    return codePoint < 32 && character !== "\n" || codePoint === 127;
+  }), false);
 });
 
 test("administrator confirmation hashes are independent of JSON key ordering", () => {
