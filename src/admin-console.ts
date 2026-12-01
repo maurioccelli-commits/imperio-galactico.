@@ -171,6 +171,14 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
     if (merged.ownerId != null && merged.mainOwnerId != null) {
       throw new Error("Un planeta no puede tener simultáneamente propietario de colonia y propietario de capital.");
     }
+    // Capital planets are represented by mainOwnerId and must carry the
+    // isMainPlanet flag; colonies and neutral worlds must not carry it.
+    if (merged.isMainPlanet === true && (merged.mainOwnerId == null || merged.ownerId != null)) {
+      throw new Error("Un planeta capital debe tener mainOwnerId y no puede tener ownerId.");
+    }
+    if (merged.mainOwnerId != null && merged.isMainPlanet !== true) {
+      throw new Error("Un planeta con mainOwnerId debe estar marcado como capital.");
+    }
     return;
   }
   const rules: Record<string, { player: string; planet: string; label: string }> = {
