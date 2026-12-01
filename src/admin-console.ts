@@ -623,6 +623,35 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
       const ownedPlanet = { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] };
       const ownedPlanetsForAudit = await prisma.planet.findMany({ where: ownedPlanet, select: { id: true } });
       const ownedPlanetIds = new Set(ownedPlanetsForAudit.map(planet => planet.id));
+      const auditDay = { createdAt: { gte: range.start, lt: range.end } };
+      // First resolve only historical Planet audit rows that identify this
+      // player's ownership. Avoid loading every administrator audit entry
+      // created by every administrator on the selected day into Node.
+      const historicalPlanetAudits = await prisma.adminAuditLog.findMany({
+        where: {
+          ...auditDay,
+          modelName: "Planet",
+          OR: [
+            { beforeData: { path: ["ownerId"], equals: playerId } },
+            { beforeData: { path: ["mainOwnerId"], equals: playerId } },
+            { afterData: { path: ["ownerId"], equals: playerId } },
+            { afterData: { path: ["mainOwnerId"], equals: playerId } }
+          ]
+        },
+        select: { modelName: true, beforeData: true, afterData: true }
+      });
+      const historicalPlanetIds = adminAuditPlanetIdsForPlayer(historicalPlanetAudits, playerId, ownedPlanetIds);
+      const auditSnapshotFields = ["playerId", "attackerPlayerId", "defenderPlayerId", "ownerId", "mainOwnerId"];
+      const auditSnapshotMatches = auditSnapshotFields.flatMap(field => [
+        { beforeData: { path: [field], equals: playerId } },
+        { afterData: { path: [field], equals: playerId } }
+      ]);
+      for (const planetId of historicalPlanetIds) {
+        auditSnapshotMatches.push(
+          { beforeData: { path: ["planetId"], equals: planetId } },
+          { afterData: { path: ["planetId"], equals: planetId } }
+        );
+      }
       const [battles, constructionsStarted, constructionsCompleted, researchStarted, researchCompleted, missionsDeparted, missionsDiscovered, systems, planets, movementsDeparted, movementsArrived, grants, auditCandidates] = await Promise.all([
         prisma.battleReport.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, OR: [{ attackerPlayerId: playerId }, { defenderPlayerId: playerId }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
         prisma.constructionJob.findMany({ where: { startedAt: { gte: range.start, lt: range.end }, planet: ownedPlanet }, include: { planet: { select: { id: true, name: true } } } }),
@@ -636,9 +665,18 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         prisma.fleetMovement.findMany({ where: { playerId, departedAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
         prisma.fleetMovement.findMany({ where: { playerId, arrivesAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
         prisma.testGrant.findMany({ where: { playerId, grantedAt: { gte: range.start, lt: range.end } } }),
-        prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
+        prisma.adminAuditLog.findMany({
+          where: {
+            ...auditDay,
+            OR: [
+              { recordId: playerId },
+              ...(historicalPlanetIds.size ? [{ recordId: { in: [...historicalPlanetIds] } }] : []),
+              ...auditSnapshotMatches
+            ]
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+        })
       ]);
-      const historicalPlanetIds = adminAuditPlanetIdsForPlayer(auditCandidates, playerId, ownedPlanetIds);
       const audits = auditCandidates.filter(entry => adminAuditRecordBelongsToPlayer(entry, playerId, historicalPlanetIds));
       const events = [
         ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
