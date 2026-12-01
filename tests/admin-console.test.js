@@ -348,3 +348,27 @@ test("admin editor validates merged numeric values when an update changes anothe
     /no puede ser negativo/
   );
 });
+
+
+test("admin editor permits Corsarios del Vacío ships on neutral pirate bases", async () => {
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Corsarios del Vacío" }) },
+    planet: { findUnique: async () => ({ ownerId: null, mainOwnerId: null }) }
+  };
+  await validateAdminOwnershipConsistency(client, "Ship", {
+    playerId: "pirate-npc", planetId: "neutral-base"
+  });
+});
+
+test("admin editor does not permit ordinary player ships on neutral worlds", async () => {
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
+    planet: { findUnique: async () => ({ ownerId: null, mainOwnerId: null }) }
+  };
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "Ship", {
+      playerId: "player-a", planetId: "neutral-world"
+    }),
+    /debe ser el propietario/
+  );
+});
