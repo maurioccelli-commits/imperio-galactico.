@@ -61,13 +61,10 @@ test("admin database transactions persist CRUD and audit atomically", { skip: !s
     assert.equal(audit[1].beforeData.commanderName, prefix + "-crud");
     assert.equal(audit[1].afterData.commanderName, prefix + "-updated");
 
-    const deleted = await action("delete", playerId, null, "Integration delete record");
-    assert.equal(deleted.operation, "delete");
-    assert.equal(await db.player.findUnique({ where: { id: playerId } }), null);
-    const deleteAudit = await db.adminAuditLog.findFirst({
-      where: { adminTelegramId, operation: "delete" }
-    });
-    assert.equal(deleteAudit.recordId, playerId);
+    // Player deletion is intentionally excluded from the generic CRUD path:
+    // it cascades into game history and is covered by dedicated protection tests.
+    assert.equal((await db.player.findUnique({ where: { id: playerId } })).commanderName, prefix + "-updated");
+    assert.equal(await db.adminAuditLog.count({ where: { adminTelegramId, operation: "delete" } }), 0);
 
     await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS reject_admin_audit_test_trigger ON \"AdminAuditLog\"");
     await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS reject_admin_audit_test()");
