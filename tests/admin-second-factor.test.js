@@ -13,7 +13,7 @@ const CODE = "a1b2c3d4e5f6";
 const ADMIN = "1001";
 const OTHER_ADMIN = "2002";
 
-function fixture(now = new Date("2026-12-01T12:00:00.000Z")) {
+function fixture(now = new Date()) {
   const payload = {
     operation: "adjustResources",
     model: "Planet",
