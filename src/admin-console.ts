@@ -552,6 +552,9 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
     Building: ["level"],
     ConstructionJob: ["targetLevel"]
   };
+  if (modelName === "Ship" && data.quantity !== undefined && data.quantity > 2147483647) {
+    throw new Error("La cantidad de naves supera el máximo admitido.");
+  }
   if (modelName === "Ship" && data.quantity !== undefined && data.quantity < 0) {
     throw new Error("La cantidad de naves no puede ser negativa.");
   }
@@ -891,7 +894,20 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
       await validateAdminOwnershipConsistency(tx, model.name, data);
       await validateAdminJobConsistency(tx, model.name, data);
       validateAdminDomainValues(model.name, data);
-      after = await delegate.create({ data });
+      if (model.name === "Ship") {
+        const unique = { playerId_planetId_shipType: {
+          playerId: data.playerId, planetId: data.planetId, shipType: data.shipType
+        } };
+        before = await delegate.findUnique({ where: unique });
+        if (before && before.quantity + data.quantity > 2147483647) throw new Error("ADMIN_SHIP_QUANTITY_OVERFLOW");
+        after = await delegate.upsert({
+          where: unique,
+          create: data,
+          update: { quantity: { increment: data.quantity } }
+        });
+      } else {
+        after = await delegate.create({ data });
+      }
       recordId = String(after[idField.name]);
     } else {
       before = await delegate.findUnique({ where: { [idField.name]: payload.recordId } });
@@ -1401,6 +1417,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "ADMIN_RESOURCE_BALANCE_OVERFLOW") return res.status(409).json({ error: "El saldo resultante supera el límite admitido. No se aplicaron cambios." });
     if (message === "ADMIN_SHIP_QUANTITY_INSUFFICIENT") return res.status(409).json({ error: "No hay suficientes naves de ese tipo para retirar esa cantidad. No se aplicaron cambios." });
     if (message === "ADMIN_SHIP_QUANTITY_OVERFLOW") return res.status(409).json({ error: "La cantidad resultante supera el límite admitido. No se aplicaron cambios." });
+    if (message === "La cantidad de naves supera el máximo admitido.") return res.status(400).json({ error: "La cantidad de naves supera el máximo admitido." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
   }
