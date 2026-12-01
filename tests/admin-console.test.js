@@ -396,7 +396,7 @@ test("admin editor restricts expedition and research records to real catalog def
   assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 6 }), /máximo permitido/);
   assert.doesNotThrow(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 5 }));
   assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "reactor", targetLevel: 1 }), /no existe en el catálogo/);
-  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1 }), /no existe en el catálogo/);
+  assert.doesNotThrow(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1 }));
   assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 21 }), /entre 1 y 20/);
   assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 1, status: "teleported" }), /estado de la construcción/);
   assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 1, status: "instant" }), /estado de la investigación/);
