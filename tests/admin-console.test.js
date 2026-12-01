@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment } from "../dist/admin-console.js";
+import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment, parseAdminShipAdjustment } from "../dist/admin-console.js";
 
 
 test("admin resource adjustments accept only whitelisted integer deltas", () => {
@@ -20,6 +20,19 @@ test("admin resource adjustments accept only whitelisted integer deltas", () => 
     { resource: "iron", delta: "9223372036854775808" }
   ]) {
     assert.throws(() => parseAdminResourceAdjustment(invalid));
+  }
+});
+
+
+test("admin ship adjustments accept signed integer quantities within database bounds", () => {
+  assert.deepEqual(parseAdminShipAdjustment({ delta: "12" }), { delta: 12 });
+  assert.deepEqual(parseAdminShipAdjustment({ delta: "-7" }), { delta: -7 });
+  for (const invalid of [
+    { delta: "0" }, { delta: "-0" }, { delta: "1.5" },
+    { delta: "1e2" }, { delta: 4 }, { delta: "2147483648" },
+    { delta: "-2147483648" }, null, []
+  ]) {
+    assert.throws(() => parseAdminShipAdjustment(invalid));
   }
 });
 
