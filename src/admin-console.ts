@@ -69,6 +69,14 @@ export function parseAdminPagination(rawLimit: unknown, rawOffset: unknown, defa
   };
 }
 
+
+export function parseArgentinaAdminDay(raw: unknown): { start: Date; end: Date } {
+  if (typeof raw !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) throw new Error("INVALID_ACTIVITY_DATE");
+  const start = new Date(raw + "T03:00:00.000Z");
+  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== raw) throw new Error("INVALID_ACTIVITY_DATE");
+  return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+}
+
 export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
   const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
   const cleanText = (value: string) => Array.from(value, character => {
@@ -550,7 +558,105 @@ adminRouter.get("/players", async (req, res) => {
     const [players, total] = await Promise.all([
       prisma.player.findMany({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        skip: offset,
+        sk
+adminRouter.get("/players/:id/modules/:module", async (req, res) => {
+  try {
+    const playerId = req.params.id;
+    const player = await prisma.player.findUnique({ where: { id: playerId }, select: { id: true } });
+    if (!player) return res.status(404).json({ error: "Comandante no encontrado." });
+    const moduleName = req.params.module;
+    if (moduleName === "activity") {
+      let range: { start: Date; end: Date };
+      try { range = parseArgentinaAdminDay(req.query.date); }
+      catch { return res.status(400).json({ error: "Indicá una fecha válida con formato AAAA-MM-DD." }); }
+      const ownedPlanet = { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] };
+      const [battles, constructionsStarted, constructionsCompleted, researchStarted, researchCompleted, missionsDeparted, missionsDiscovered, systems, planets, movementsDeparted, movementsArrived, grants, audits] = await Promise.all([
+        prisma.battleReport.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, OR: [{ attackerPlayerId: playerId }, { defenderPlayerId: playerId }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+        prisma.constructionJob.findMany({ where: { startedAt: { gte: range.start, lt: range.end }, planet: ownedPlanet }, include: { planet: { select: { id: true, name: true } } } }),
+        prisma.constructionJob.findMany({ where: { completesAt: { gte: range.start, lt: range.end }, planet: ownedPlanet }, include: { planet: { select: { id: true, name: true } } } }),
+        prisma.researchJob.findMany({ where: { playerId, startedAt: { gte: range.start, lt: range.end } }, include: { planet: { select: { id: true, name: true } } } }),
+        prisma.researchJob.findMany({ where: { playerId, completesAt: { gte: range.start, lt: range.end } }, include: { planet: { select: { id: true, name: true } } } }),
+        prisma.fleetMission.findMany({ where: { playerId, departedAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetSystem: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
+        prisma.fleetMission.findMany({ where: { playerId, discoveredAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetSystem: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
+        prisma.systemDiscovery.findMany({ where: { playerId, discoveredAt: { gte: range.start, lt: range.end } }, include: { system: { select: { name: true } } } }),
+        prisma.planetDiscovery.findMany({ where: { playerId, discoveredAt: { gte: range.start, lt: range.end } }, include: { planet: { select: { name: true } } } }),
+        prisma.fleetMovement.findMany({ where: { playerId, departedAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
+        prisma.fleetMovement.findMany({ where: { playerId, arrivesAt: { gte: range.start, lt: range.end } }, include: { originPlanet: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
+        prisma.testGrant.findMany({ where: { playerId, grantedAt: { gte: range.start, lt: range.end } } }),
+        prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end }, recordId: playerId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
+      ]);
+      const events = [
+        ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
+        ...constructionsStarted.map(x => ({ id: "construction-start:" + x.id, at: x.startedAt, type: "construcción", title: "Construcción iniciada", detail: x.buildingType + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
+        ...constructionsCompleted.map(x => ({ id: "construction-end:" + x.id, at: x.completesAt, type: "construcción", title: "Finalización programada de construcción", detail: x.buildingType + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
+        ...researchStarted.map(x => ({ id: "research-start:" + x.id, at: x.startedAt, type: "investigación", title: "Investigación iniciada", detail: x.technologyId + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
+        ...researchCompleted.map(x => ({ id: "research-end:" + x.id, at: x.completesAt, type: "investigación", title: "Finalización programada de investigación", detail: x.technologyId + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
+        ...missionsDeparted.map(x => ({ id: "mission-depart:" + x.id, at: x.departedAt, type: "expedición", title: "Expedición despachada", detail: x.shipType + " × " + x.quantity + " · " + (x.originPlanet?.name || "—") + " → " + (x.targetPlanet?.name || x.targetSystem?.name || "—"), recordId: x.id })),
+        ...missionsDiscovered.filter(x => x.discoveredAt).map(x => ({ id: "mission-discovery:" + x.id, at: x.discoveredAt!, type: "exploración", title: "Descubrimiento durante expedición", detail: x.targetPlanet?.name || x.targetSystem?.name || "Destino explorado", recordId: x.id })),
+        ...systems.map(x => ({ id: "system:" + x.id, at: x.discoveredAt, type: "exploración", title: "Sistema descubierto", detail: x.system?.name || x.systemId, recordId: x.id })),
+        ...planets.map(x => ({ id: "planet:" + x.id, at: x.discoveredAt, type: "exploración", title: "Planeta descubierto", detail: x.planet?.name || x.planetId, recordId: x.id })),
+        ...movementsDeparted.map(x => ({ id: "movement-depart:" + x.id, at: x.departedAt, type: "flota", title: "Movimiento iniciado", detail: (x.originPlanet?.name || "—") + " → " + (x.targetPlanet?.name || "—") + " · " + x.missionType, recordId: x.id })),
+        ...movementsArrived.map(x => ({ id: "movement-arrive:" + x.id, at: x.arrivesAt, type: "flota", title: "Llegada programada de flota", detail: (x.originPlanet?.name || "—") + " → " + (x.targetPlanet?.name || "—") + " · " + x.missionType, recordId: x.id })),
+        ...grants.map(x => ({ id: "grant:" + x.id, at: x.grantedAt, type: "administración", title: "Bonificación de prueba otorgada", detail: x.id, recordId: x.id })),
+        ...audits.map(x => ({ id: "audit:" + x.id, at: x.createdAt, type: "administración", title: x.operation + " · " + x.modelName, detail: x.reason, recordId: x.id }))
+      ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
+      return res.json({ date: req.query.date, timezone: "America/Argentina/Buenos_Aires", start: range.start.toISOString(), end: range.end.toISOString(), events: adminSafe(events), total: events.length });
+    }
+    const { limit, offset } = parseAdminPagination(req.query.limit, req.query.offset, 40, 100);
+    const boundedSkip = Math.min(offset, 100000);
+    let records: any[] = [];
+    let total = 0;
+    const planetWhere = { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] };
+    if (moduleName === "materials" || moduleName === "planets") {
+      const [items, count] = await Promise.all([
+        prisma.planet.findMany({ where: planetWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: boundedSkip, take: limit, select: moduleName === "materials"
+          ? { id: true, name: true, isMainPlanet: true, iron: true, titanium: true, uranium: true, crystal: true, fuel: true, food: true, credits: true, energy: true, population: true, workers: true }
+          : { id: true, name: true, planetType: true, size: true, isMainPlanet: true, habitability: true, createdAt: true } }),
+        prisma.planet.count({ where: planetWhere })
+      ]);
+      records = items; total = count;
+    } else if (moduleName === "fleet") {
+      const [items, count] = await Promise.all([
+        prisma.ship.findMany({ where: { playerId }, include: { planet: { select: { id: true, name: true } } }, orderBy: [{ planetId: "asc" }, { shipType: "asc" }], skip: boundedSkip, take: limit }),
+        prisma.ship.count({ where: { playerId } })
+      ]); records = items; total = count;
+    } else if (moduleName === "technologies") {
+      const [items, count] = await Promise.all([
+        prisma.researchProgress.findMany({ where: { playerId }, orderBy: [{ technologyId: "asc" }, { id: "asc" }], skip: boundedSkip, take: limit }),
+        prisma.researchProgress.count({ where: { playerId } })
+      ]); records = items; total = count;
+    } else if (moduleName === "construction") {
+      const [items, count] = await Promise.all([
+        prisma.constructionJob.findMany({ where: { planet: planetWhere }, include: { planet: { select: { id: true, name: true } } }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], skip: boundedSkip, take: limit }),
+        prisma.constructionJob.count({ where: { planet: planetWhere } })
+      ]); records = items; total = count;
+    } else if (moduleName === "exploration") {
+      const [missions, missionCount, discoveries, discoveryCount, planetDiscoveries, planetDiscoveryCount] = await Promise.all([
+        prisma.fleetMission.findMany({ where: { playerId }, orderBy: [{ departedAt: "desc" }, { id: "desc" }], skip: boundedSkip, take: limit, include: { originPlanet: { select: { name: true } }, targetSystem: { select: { name: true } }, targetPlanet: { select: { name: true } } } }),
+        prisma.fleetMission.count({ where: { playerId } }),
+        prisma.systemDiscovery.findMany({ where: { playerId }, orderBy: [{ discoveredAt: "desc" }, { id: "desc" }], take: limit, include: { system: { select: { name: true } } } }),
+        prisma.systemDiscovery.count({ where: { playerId } }),
+        prisma.planetDiscovery.findMany({ where: { playerId }, orderBy: [{ discoveredAt: "desc" }, { id: "desc" }], take: limit, include: { planet: { select: { name: true, planetType: true } } } }),
+        prisma.planetDiscovery.count({ where: { playerId } })
+      ]);
+      records = [{ missions, discoveries, planetDiscoveries }]; total = missionCount + discoveryCount + planetDiscoveryCount;
+    } else if (moduleName === "combat") {
+      const where = { OR: [{ attackerPlayerId: playerId }, { defenderPlayerId: playerId }] };
+      const [items, count] = await Promise.all([
+        prisma.battleReport.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: boundedSkip, take: limit }),
+        prisma.battleReport.count({ where })
+      ]); records = items; total = count;
+    } else {
+      return res.status(404).json({ error: "Módulo administrativo no disponible." });
+    }
+    return res.json({ module: moduleName, records: adminSafe(records), total, limit, offset: boundedSkip });
+  } catch (error) {
+    console.error("Admin player module failed:", error);
+    res.status(503).json({ error: "No se pudo cargar el módulo solicitado." });
+  }
+});
+
+ip: offset,
         take: limit,
         select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
       }),
