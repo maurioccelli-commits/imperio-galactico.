@@ -696,7 +696,9 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
           take: candidateLimit
         })
       ]);
-      const audits = auditCandidates.filter(entry => adminAuditRecordBelongsToPlayer(entry, playerId, historicalPlanetIds));
+      // The Prisma OR predicate mirrors adminAuditRecordBelongsToPlayer exactly;
+      // keeping the bounded, ordered result avoids filtering away rows after take.
+      const audits = auditCandidates;
       const events = [
         ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
         ...constructionsStarted.map(x => ({ id: "construction-start:" + x.id, at: x.startedAt, type: "construcción", title: "Construcción iniciada", detail: x.buildingType + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
