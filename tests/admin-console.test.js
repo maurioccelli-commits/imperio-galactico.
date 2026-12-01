@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -70,6 +70,18 @@ test("historical audit reconstruction does not infer ownership across same-time 
   assert.deepEqual(assignments.get("later-build"), []);
 });
 
+test("historical audit reconstruction exposes ambiguity separately from an unowned planet", () => {
+  const at = new Date("2026-11-30T14:00:00.000Z");
+  const results = buildAdminAuditAffectedPlayerResults([
+    { id: "free-planet-job", modelName: "ConstructionJob", recordId: "job-free", beforeData: null, afterData: { planetId: "planet-free" }, createdAt: new Date(at.getTime() - 1000) },
+    { id: "transfer-a", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-1" }, afterData: { id: "planet-a", ownerId: "player-2" }, createdAt: at },
+    { id: "transfer-b", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-2" }, afterData: { id: "planet-a", ownerId: "player-3" }, createdAt: at },
+    { id: "same-time-build", modelName: "ConstructionJob", recordId: "job-same", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: at }
+  ]);
+  assert.deepEqual(results.get("free-planet-job"), { playerIds: [], ambiguous: false, planetIds: ["planet-free"] });
+  assert.deepEqual(results.get("same-time-build"), { playerIds: [], ambiguous: true, planetIds: ["planet-a"] });
+  assert.deepEqual(results.get("transfer-a"), { playerIds: ["player-1", "player-2"], ambiguous: true, planetIds: ["planet-a"] });
+});
 test("historical audit backfill flags same-timestamp ownership changes as ambiguous", () => {
   const at = new Date("2026-11-30T14:00:00.000Z");
   const entries = [
