@@ -233,12 +233,12 @@ test("admin editor rejects invalid numeric values and immutable identifiers", ()
   assert.throws(() => parseAdminData(planet, { id: "replacement" }, "update"), /identificador/);
 });
 
-test("admin console keeps exploration intelligence, fleet lifecycle records, battle history and competitive rankings read-only", () => {
-  for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport"]) {
+test("admin console keeps exploration intelligence, fleet lifecycle, construction and research jobs, battle history and competitive rankings read-only", () => {
+  for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]) {
     assert.doesNotThrow(() => adminModel(model), model + " remains inspectable");
     assert.throws(() => adminWritableModel(model), /MODEL_READ_ONLY/);
   }
-  for (const model of ["Planet", "Ship", "GalacticEvent"]) {
+  for (const model of ["Planet", "Ship", "Building", "ResearchProgress", "GalacticEvent"]) {
     assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable");
   }
 });
