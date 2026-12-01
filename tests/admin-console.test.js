@@ -23,12 +23,14 @@ test("activity day boundaries use Argentina local midnight and reject invalid da
 });
 
 test("historical audit backfill attributes planet activity across ownership changes", () => {
+  const at = (minute) => new Date(Date.UTC(2026, 10, 30, 12, minute));
+  // Deliberately shuffled: reconstruction must not depend on database input order.
   const assignments = buildAdminAuditAffectedPlayers([
-    { id: "planet-create", modelName: "Planet", recordId: "planet-1", beforeData: null, afterData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null } },
-    { id: "build-old-owner", modelName: "ConstructionJob", recordId: "job-1", beforeData: { planetId: "planet-1" }, afterData: null },
-    { id: "planet-transfer", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null } },
-    { id: "build-new-owner", modelName: "ConstructionJob", recordId: "job-2", beforeData: null, afterData: { planetId: "planet-1" } },
-    { id: "planet-delete", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null }, afterData: null }
+    { id: "build-new-owner", modelName: "ConstructionJob", recordId: "job-2", beforeData: null, afterData: { planetId: "planet-1" }, createdAt: at(4) },
+    { id: "planet-delete", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null }, afterData: null, createdAt: at(5) },
+    { id: "planet-transfer", modelName: "Planet", recordId: "planet-1", beforeData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null }, afterData: { id: "planet-1", ownerId: "player-2", mainOwnerId: null }, createdAt: at(3) },
+    { id: "build-old-owner", modelName: "ConstructionJob", recordId: "job-1", beforeData: { planetId: "planet-1" }, afterData: null, createdAt: at(2) },
+    { id: "planet-create", modelName: "Planet", recordId: "planet-1", beforeData: null, afterData: { id: "planet-1", ownerId: "player-1", mainOwnerId: null }, createdAt: at(1) }
   ]);
   assert.deepEqual(assignments.get("planet-create"), ["player-1"]);
   assert.deepEqual(assignments.get("build-old-owner"), ["player-1"]);
