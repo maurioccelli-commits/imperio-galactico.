@@ -215,6 +215,18 @@ export async function validateAdminOwnershipConsistency(client: any, modelName: 
     if (safeDestination.ownerId !== playerId && safeDestination.mainOwnerId !== playerId) {
       throw new Error("El destino del regreso debe pertenecer al jugador de la flota.");
     }
+  } else if (modelName === "Ship") {
+    // Pirate NPC fleets are intentionally stationed on neutral worlds. Permit
+    // that one game-owned exception without weakening player ship ownership.
+    const [player, planet] = await Promise.all([
+      client.player.findUnique({ where: { id: playerId }, select: { commanderName: true } }),
+      client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true, mainOwnerId: true } })
+    ]);
+    if (!planet) throw new Error("El planeta de origen de la nave no existe.");
+    if (player?.commanderName === "Corsarios del Vacío" && planet.ownerId == null && planet.mainOwnerId == null) return;
+    if (planet.ownerId !== playerId && planet.mainOwnerId !== playerId) {
+      throw new Error("El jugador de la nave debe ser el propietario del planeta de origen.");
+    }
   } else {
     const planet = await client.planet.findUnique({ where: { id: planetId }, select: { ownerId: true, mainOwnerId: true } });
     if (!planet) throw new Error("El planeta de origen de la " + rule.label + " no existe.");
