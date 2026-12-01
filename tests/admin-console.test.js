@@ -237,8 +237,27 @@ test("admin editor prevents a planet from having colony and capital owners simul
     validateAdminOwnershipConsistency({}, "Planet", { ownerId: "player-a", mainOwnerId: "player-b" }),
     /simultáneamente/
   );
-  await validateAdminOwnershipConsistency({}, "Planet", { ownerId: "player-a", mainOwnerId: null });
-  await validateAdminOwnershipConsistency({}, "Planet", { ownerId: null, mainOwnerId: "player-a" });
+  await validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: false, ownerId: "player-a", mainOwnerId: null });
+  await validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: "player-a" });
+});
+
+test("admin editor keeps the main-planet flag consistent with capital ownership", async () => {
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: null }),
+    /debe tener mainOwnerId/
+  );
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: false, ownerId: null, mainOwnerId: "player-a" }),
+    /marcado como capital/
+  );
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: "player-a", mainOwnerId: "player-a" }),
+    /simultáneamente/
+  );
+  await assert.rejects(
+    validateAdminOwnershipConsistency({}, "Planet", { isMainPlanet: true, ownerId: null, mainOwnerId: "player-a" }, { isMainPlanet: false }),
+    /marcado como capital/
+  );
 });
 
 test("admin editor ensures an expedition target planet belongs to its selected target system", async () => {
