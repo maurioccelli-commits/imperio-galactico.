@@ -71,7 +71,7 @@ export function parseAdminPagination(rawLimit: unknown, rawOffset: unknown, defa
 
 
 export function parseArgentinaAdminDay(raw: unknown): { start: Date; end: Date } {
-  if (typeof raw !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) throw new Error("INVALID_ACTIVITY_DATE");
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new Error("INVALID_ACTIVITY_DATE");
   const start = new Date(raw + "T03:00:00.000Z");
   if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== raw) throw new Error("INVALID_ACTIVITY_DATE");
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
