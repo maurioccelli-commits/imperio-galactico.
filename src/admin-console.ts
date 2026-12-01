@@ -61,7 +61,7 @@ export function buildAdminAuthorizationMessage(operation: string, model: string,
     "Registro: " + safeRecordId,
     "Motivo: " + safeReason,
     "Vence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje."
-  ].join("\\n");
+  ].join("\n");
 }
 
 export function adminSafe(value: any): any {
