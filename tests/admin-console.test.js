@@ -1,6 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+
+
+test("Telegram admin authorization identifies operation target and reason without exposing submitted data", () => {
+  const message = buildAdminAuthorizationMessage("delete", "Planet", "planet-123", "Retirar planeta duplicado", "a1b2c3d4e5f6");
+  assert.match(message, /Eliminar · Planet/);
+  assert.match(message, /Registro: planet-123/);
+  assert.match(message, /Motivo: Retirar planeta duplicado/);
+  assert.match(message, /a1b2c3d4e5f6/);
+  assert.doesNotMatch(message, /iron|privateKey|token/i);
+});
+
+test("Telegram admin authorization sanitizes control characters and labels new records", () => {
+  const message = buildAdminAuthorizationMessage("create", "Planet", null, "Crear\\nplaneta\\u0000 inicial", "abcdef123456");
+  assert.match(message, /Registro: Nuevo registro/);
+  assert.match(message, /Motivo: Crear planeta inicial/);
+  assert.doesNotMatch(message, /[\\u0000-\\u001f\\u007f]/);
+});
 
 test("administrator confirmation hashes are independent of JSON key ordering", () => {
   assert.equal(
