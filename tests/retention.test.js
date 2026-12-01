@@ -30,6 +30,10 @@ test("retention cleanup removes challenges older than seven days and fully delet
       deleteMany: async args => calls.push({ battleReportWhere: args.where })
     },
     planet: {
+      findMany: async args => {
+        calls.push({ planetFindWhere: args.where });
+        return [{ id: "world-1" }, { id: "world-2" }];
+      },
       deleteMany: async args => calls.push({ planetWhere: args.where })
     }
   };
@@ -45,6 +49,7 @@ test("retention cleanup removes challenges older than seven days and fully delet
   assert.equal(calls.find(x => x.challengeWhere)?.challengeWhere.createdAt.lt.getTime(), challengeCutoff.getTime());
   assert.equal(calls.find(x => x.playerFindWhere)?.playerFindWhere.lastLoginAt.lt.getTime(), inactiveCutoff.getTime());
   assert.equal(calls.filter(x => x.battleReportWhere).length, 2);
+  assert.equal(calls.filter(x => x.planetFindWhere).length, 2);
   assert.equal(calls.filter(x => x.planetWhere).length, 2);
   assert.equal(calls.filter(x => x.playerDeleteWhere).length, 2);
   assert.ok(calls.every(x => !x.transactionOptions || x.transactionOptions.isolationLevel === "Serializable"));
