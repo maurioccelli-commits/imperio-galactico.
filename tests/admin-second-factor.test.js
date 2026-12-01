@@ -129,3 +129,15 @@ test("a successfully consumed challenge cannot be replayed", async () => {
   assert.equal(state.planet.iron, 15n);
   assert.equal(state.audit.length, 1);
 });
+
+test("the challenge is rejected if its prepared action payload is changed", () => {
+  const state = fixture();
+  const altered = {
+    ...state.challenge,
+    payload: { ...state.challenge.payload, data: { resource: "iron", delta: "5000" } }
+  };
+  assert.equal(
+    validateAdminChallenge(altered, ADMIN, "CONFIRMAR", CODE),
+    "CONFIRMATION_INVALID"
+  );
+});
