@@ -106,7 +106,7 @@ export function adminAuditPlanetIdsForPlayer(
 }
 
 export function buildAdminAuditAffectedPlayers(
-  entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown }>
+  entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date }>
 ): Map<string, string[]> {
   const planetOwners = new Map<string, Set<string>>();
   const assignments = new Map<string, string[]>();
@@ -115,7 +115,10 @@ export function buildAdminAuditAffectedPlayers(
   const addPlayer = (players: Set<string>, value: unknown) => {
     if (typeof value === "string" && value.length > 0) players.add(value);
   };
-  for (const entry of entries) {
+  const chronologicalEntries = [...entries].sort((a, b) =>
+    a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id)
+  );
+  for (const entry of chronologicalEntries) {
     const players = new Set<string>();
     const before = snapshotObject(entry.beforeData);
     const after = snapshotObject(entry.afterData);
