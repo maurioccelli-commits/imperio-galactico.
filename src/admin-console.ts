@@ -629,7 +629,9 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
       // created by every administrator on the selected day into Node.
       const historicalPlanetAudits = await prisma.adminAuditLog.findMany({
         where: {
-          ...auditDay,
+          // Ownership can have changed long before the selected activity day.
+          // Resolve the player's complete historical planet set, not only
+          // planets whose ownership changed on the day being inspected.
           modelName: "Planet",
           OR: [
             { beforeData: { path: ["ownerId"], equals: playerId } },
