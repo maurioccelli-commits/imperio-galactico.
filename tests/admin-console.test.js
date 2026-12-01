@@ -719,7 +719,7 @@ test("admin editor reserves the pirate NPC identity", () => {
 test("admin editor rejects negative economic balances and invalid ship quantities", () => {
   assert.throws(() => validateAdminDomainValues("Planet", { iron: -1n }), /no puede ser negativo/);
   assert.throws(() => validateAdminDomainValues("Planet", { credits: -5n }), /no puede ser negativo/);
-  assert.throws(() => validateAdminDomainValues("Ship", { quantity: -1 }), /no puede ser negativo/);
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: -1 }), /cantidad de naves no puede ser negativa/);
   assert.throws(() => validateAdminDomainValues("FleetMission", { quantity: 0 }), /al menos una nave/);
   assert.throws(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: -2 } }), /entero no negativo/);
   assert.throws(() => validateAdminDomainValues("FleetMovement", { fleet: { fighter: 1.5 } }), /entero no negativo/);
@@ -728,7 +728,8 @@ test("admin editor rejects negative economic balances and invalid ship quantitie
 test("admin editor accepts legitimate fleet compositions and interception metadata", () => {
   assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { distance: 12.5, travelSeconds: 900, missionType: "transfer", fleet: { fighter: 2 } }));
   assert.doesNotThrow(() => validateAdminDomainValues("Planet", { iron: 0n, credits: 100n, population: 0 }));
-  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }));
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: 0 }), /al menos una nave/);
+  assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }, { id: "ship-1", quantity: 3 }));
   assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { missionType: "intercept", fleet: { fighter: 3, _targetMovementId: "movement-1" } }));
   assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { missionType: "colonize", fleet: { colonizer: 1, corvette: 2 } }));
 });
