@@ -11,6 +11,11 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
 const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "Season", "SeasonStanding", "TestGrant", "FleetMission", "FleetMovement", "BattleReport", "ConstructionJob", "ResearchJob"]);
+const ADMIN_STAGE_ONE_MODELS = new Set(["Planet", "Ship"]);
+const ADMIN_STAGE_ONE_FIELDS: Record<string, { create?: Set<string>; update?: Set<string> }> = {
+  Planet: { update: new Set(["iron", "titanium", "uranium", "crystal", "fuel", "food", "credits", "energy"]) },
+  Ship: { create: new Set(["playerId", "planetId", "shipType", "quantity"]), update: new Set(["quantity"]) }
+};
 const ADMIN_READ_ONLY_REASON = "Este registro representa descubrimientos, rutas o clasificaciones de juego y solo puede modificarse mediante las reglas propias del juego.";
 const ADMIN_DELETE_REQUIRES_CASCADE_REVIEW = new Set(["Player", "Sector", "StarSystem", "Planet", "Season"]);
 
@@ -65,7 +70,7 @@ export function adminModel(name: string) {
 
 export function adminWritableModel(name: string) {
   const model = adminModel(name);
-  if (ADMIN_READ_ONLY_MODELS.has(name)) throw new Error("MODEL_READ_ONLY");
+  if (!ADMIN_STAGE_ONE_MODELS.has(name)) throw new Error("MODEL_READ_ONLY");
   return model;
 }
 
@@ -480,7 +485,8 @@ export function parseAdminData(model: any, raw: any, operation: string) {
   const output: Record<string, any> = {};
   for (const [name, value] of Object.entries(raw)) {
     const field = model.fields.find((item: any) => item.name === name);
-    if (!field || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) ||
+    const stageFields = ADMIN_STAGE_ONE_FIELDS[model.name]?.[operation as "create" | "update"];
+    if (!field || !stageFields?.has(name) || SENSITIVE_FIELD.test(name) || ADMIN_PROTECTED_FIELDS[model.name]?.has(name) ||
         (operation === "update" && ADMIN_IMMUTABLE_RELATION_FIELDS[model.name]?.has(name)) ||
         (field.kind !== "scalar" && field.kind !== "enum")) {
       throw new Error("El campo " + name + " no existe o no es un campo simple.");
@@ -839,6 +845,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
     const model = adminWritableModel(payload.model);
+    if ((model.name === "Planet" && payload.operation !== "update") || (model.name === "Ship" && !["create", "update", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -1171,8 +1178,8 @@ adminRouter.get("/players/:id/snapshot", async (req, res) => {
 adminRouter.get("/models", (_req, res) => {
   const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
     name: model.name,
-    writable: !ADMIN_READ_ONLY_MODELS.has(model.name),
-    readOnlyReason: ADMIN_READ_ONLY_MODELS.has(model.name) ? ADMIN_READ_ONLY_REASON : null,
+    writable: ADMIN_STAGE_ONE_MODELS.has(model.name),
+    readOnlyReason: ADMIN_STAGE_ONE_MODELS.has(model.name) ? null : "En esta etapa solo se habilitan ajustes de recursos y naves.",
     idField: idFieldFor(model).name,
     fields: model.fields.filter((field: any) => !SENSITIVE_FIELD.test(field.name) && (field.kind === "scalar" || field.kind === "enum")).map((field: any) => ({
       name: field.name,
@@ -1228,6 +1235,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     if (!["create", "update", "delete"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
     const model = adminWritableModel(modelName);
+    if ((model.name === "Planet" && operation !== "update") || (model.name === "Ship" && !["create", "update", "delete"].includes(operation))) return res.status(409).json({ error: "En esta etapa solo se permiten ajustes de recursos y naves." });
     if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
       return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     }
