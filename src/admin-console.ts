@@ -55,7 +55,7 @@ export function parseAdminPagination(rawLimit: unknown, rawOffset: unknown, defa
   const parse = (value: unknown, fallback: number) => {
     if (typeof value !== "string" && typeof value !== "number") return fallback;
     const raw = String(value);
-    if (!/^\\d+$/.test(raw)) return fallback;
+    if (!/^\d+$/.test(raw)) return fallback;
     const parsed = Number(raw);
     return Number.isSafeInteger(parsed) ? parsed : fallback;
   };
