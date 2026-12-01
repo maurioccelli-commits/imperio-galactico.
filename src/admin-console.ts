@@ -77,6 +77,27 @@ export function parseArgentinaAdminDay(raw: unknown): { start: Date; end: Date }
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
 }
 
+export function adminAuditRecordBelongsToPlayer(
+  entry: { recordId: string | null; beforeData: unknown; afterData: unknown },
+  playerId: string,
+  ownedPlanetIds: ReadonlySet<string>
+): boolean {
+  const snapshotBelongsToPlayer = (value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const snapshot = value as Record<string, unknown>;
+    return snapshot.playerId === playerId ||
+      snapshot.attackerPlayerId === playerId ||
+      snapshot.defenderPlayerId === playerId ||
+      snapshot.ownerId === playerId ||
+      snapshot.mainOwnerId === playerId ||
+      (typeof snapshot.planetId === "string" && ownedPlanetIds.has(snapshot.planetId));
+  };
+  return entry.recordId === playerId ||
+    (typeof entry.recordId === "string" && ownedPlanetIds.has(entry.recordId)) ||
+    snapshotBelongsToPlayer(entry.beforeData) ||
+    snapshotBelongsToPlayer(entry.afterData);
+}
+
 export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
   const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
   const cleanText = (value: string) => Array.from(value, character => {
@@ -599,22 +620,7 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         prisma.testGrant.findMany({ where: { playerId, grantedAt: { gte: range.start, lt: range.end } } }),
         prisma.adminAuditLog.findMany({ where: { createdAt: { gte: range.start, lt: range.end } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })
       ]);
-      const auditSnapshotBelongsToPlayer = (value: unknown) => {
-        if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-        const snapshot = value as Record<string, unknown>;
-        return snapshot.playerId === playerId ||
-          snapshot.attackerPlayerId === playerId ||
-          snapshot.defenderPlayerId === playerId ||
-          snapshot.ownerId === playerId ||
-          snapshot.mainOwnerId === playerId ||
-          (typeof snapshot.planetId === "string" && ownedPlanetIds.has(snapshot.planetId));
-      };
-      const audits = auditCandidates.filter(entry =>
-        entry.recordId === playerId ||
-        (typeof entry.recordId === "string" && ownedPlanetIds.has(entry.recordId)) ||
-        auditSnapshotBelongsToPlayer(entry.beforeData) ||
-        auditSnapshotBelongsToPlayer(entry.afterData)
-      );
+      const audits = auditCandidates.filter(entry => adminAuditRecordBelongsToPlayer(entry, playerId, ownedPlanetIds));
       const events = [
         ...battles.map(x => ({ id: "battle:" + x.id, at: x.createdAt, type: "combate", title: "Informe de combate", detail: x.outcome, recordId: x.id })),
         ...constructionsStarted.map(x => ({ id: "construction-start:" + x.id, at: x.startedAt, type: "construcción", title: "Construcción iniciada", detail: x.buildingType + " · " + (x.planet?.name || x.planetId), recordId: x.id })),
