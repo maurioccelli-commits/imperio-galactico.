@@ -14,7 +14,7 @@ import { ensureGalaxy, planetCatalog, shipCatalog } from "./galaxy.js";
 import { findHyperlanePath } from "./hyperlanes.js";
 import { resolveFleetBattle } from "./fleet-combat.js";
 import { canFoundColony, colonizationFuelCost, resolveColonizationArrival } from "./colonization.js";
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction, selectSafeFleetReturnPlanet } from "./fleet-movements.js";
 import { isPirateRaidCooldownActive, resolvePirateRaidFromBattle } from "./pirate-raid.js";
 import { aggregatePirateShipCounts } from "./pirate-difficulty.js";
 import { buildPirateFleet, pirateProgressScore } from "./pirate-difficulty.js";
@@ -776,7 +776,7 @@ async function settleFleetMovements(playerId: string) {
     const a=battle.attacker,d=battle.defender;
     // Programar primero el retorno pirata. Si no hay una ruta/base utilizable,
     // se aplaza todo el combate sin acreditar ni duplicar naves de ningún bando.
-    if(defenderIsPirate && !await returnPirateFleet(defender.originPlanetId,current.targetPlanetId,d.survivors)){
+    if(defenderIsPirate && shouldReturnPirateInterceptionFleet(attackerWon,d.survivors.colonizer||0) && !await returnPirateFleet(defender.originPlanetId,current.targetPlanetId,d.survivors)){
      await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;
     }
     await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,a.survivors);
