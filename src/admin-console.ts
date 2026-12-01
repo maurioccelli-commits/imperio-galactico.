@@ -909,6 +909,22 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
           take: candidateLimit
         })
       ]);
+      // Include every same-day ownership change for the player's historical
+      // planets before classifying audit rows. Otherwise a page could miss the
+      // second simultaneous transfer and incorrectly present a certain owner.
+      const sameDayPlanetOwnershipAudits = historicalPlanetIds.size
+        ? await prisma.adminAuditLog.findMany({
+            where: {
+              modelName: "Planet",
+              recordId: { in: [...historicalPlanetIds] },
+              createdAt: auditDay.createdAt
+            },
+            select: { id: true, modelName: true, recordId: true, beforeData: true, afterData: true, createdAt: true }
+          })
+        : [];
+      const auditRowsById = new Map([...auditCandidates, ...sameDayPlanetOwnershipAudits].map(entry => [entry.id, entry]));
+      const auditRowsForClassification = [...auditRowsById.values()];
+      const ambiguousAuditIds = adminAuditAmbiguousOwnershipEntries(auditRowsForClassification);
       // The Prisma OR predicate mirrors adminAuditRecordBelongsToPlayer exactly;
       // keeping the bounded, ordered result avoids filtering away rows after take.
       const audits = auditCandidates;
@@ -925,7 +941,18 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
         ...movementsDeparted.map(x => ({ id: "movement-depart:" + x.id, at: x.departedAt, type: "flota", title: "Movimiento iniciado", detail: (x.originPlanet?.name || "—") + " → " + (x.targetPlanet?.name || "—") + " · " + x.missionType, recordId: x.id })),
         ...movementsArrived.map(x => ({ id: "movement-arrive:" + x.id, at: x.arrivesAt, type: "flota", title: "Llegada programada de flota", detail: (x.originPlanet?.name || "—") + " → " + (x.targetPlanet?.name || "—") + " · " + x.missionType, recordId: x.id })),
         ...grants.map(x => ({ id: "grant:" + x.id, at: x.grantedAt, type: "administración", title: "Bonificación de prueba otorgada", detail: x.id, recordId: x.id })),
-        ...audits.map(x => ({ id: "audit:" + x.id, at: x.createdAt, type: "administración", title: x.operation + " · " + x.modelName, detail: x.reason, recordId: x.id }))
+        ...audits.map(x => {
+          const ambiguous = ambiguousAuditIds.has(x.id);
+          return {
+            id: "audit:" + x.id,
+            at: x.createdAt,
+            type: "administración",
+            title: ambiguous ? "Atribución histórica incierta · " + x.modelName : x.operation + " · " + x.modelName,
+            detail: ambiguous ? "Se detectaron cambios simultáneos de propiedad; no se puede asegurar a qué comandante corresponde este registro." : x.reason,
+            recordId: x.id,
+            ambiguous
+          };
+        })
       ];
       const [
         battleTotal, constructionStartedTotal, constructionCompletedTotal,
