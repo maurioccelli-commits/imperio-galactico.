@@ -7,7 +7,7 @@ import {
 } from "../dist/economy.js";
 import { researchCost, researchDuration } from "../dist/research.js";
 import { planetBonus, planetCatalog, shipCatalog } from "../dist/galaxy.js";
-import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet, fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
+import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet, isNeutralPirateBase, fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("building costs scale by level and preserve integer resource amounts", () => {
   assert.deepEqual(costForLevel("iron_mine", 1), {
@@ -461,4 +461,12 @@ test("fleet fallback never selects an enemy planet and reports no safe home", ()
   const enemy = { id: "enemy", ownerId: "player-b", mainOwnerId: null };
   assert.equal(selectSafeFleetReturnPlanet(enemy, null, "player-a"), null);
   assert.equal(selectSafeFleetReturnPlanet(null, enemy, "player-a"), null);
+});
+
+
+test("pirate fleets are deposited directly only at neutral bases", () => {
+  assert.equal(isNeutralPirateBase(null, null), true);
+  assert.equal(isNeutralPirateBase(undefined, null), true);
+  assert.equal(isNeutralPirateBase("player-a", null), false);
+  assert.equal(isNeutralPirateBase(null, "player-a"), false);
 });
