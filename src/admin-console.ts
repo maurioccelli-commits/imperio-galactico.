@@ -880,7 +880,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
     const model = adminWritableModel(payload.model);
-    if ((model.name === "Planet" && payload.operation !== "adjustResources") || (model.name === "Ship" && !["create", "update", "adjustQuantity", "delete"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
+    if ((model.name === "Planet" && payload.operation !== "adjustResources") || (model.name === "Ship" && !["create", "adjustQuantity"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -1135,6 +1135,7 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
     const boundedSkip = Math.min(offset, 100000);
     let records: any[] = [];
     let total = 0;
+    let availablePlanets: any[] = [];
     const planetWhere = { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] };
     if (moduleName === "materials" || moduleName === "planets") {
       const [items, count] = await Promise.all([
@@ -1145,11 +1146,11 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
       ]);
       records = items; total = count;
     } else if (moduleName === "fleet") {
-      const [items, count, availablePlanets] = await Promise.all([
+      const [items, count, planetOptions] = await Promise.all([
         prisma.ship.findMany({ where: { playerId }, include: { planet: { select: { id: true, name: true } } }, orderBy: [{ planetId: "asc" }, { shipType: "asc" }], skip: boundedSkip, take: limit }),
         prisma.ship.count({ where: { playerId } }),
         prisma.planet.findMany({ where: { OR: [{ ownerId: playerId }, { mainOwnerId: playerId }] }, select: { id: true, name: true, isMainPlanet: true }, orderBy: [{ isMainPlanet: "desc" }, { name: "asc" }] })
-      ]); records = items; total = count;
+      ]); records = items; total = count; availablePlanets = planetOptions;
     } else if (moduleName === "technologies") {
       const [items, count] = await Promise.all([
         prisma.researchProgress.findMany({ where: { playerId }, orderBy: [{ technologyId: "asc" }, { id: "asc" }], skip: boundedSkip, take: limit }),
@@ -1239,8 +1240,8 @@ adminRouter.get("/players/:id/snapshot", async (req, res) => {
 adminRouter.get("/models", (_req, res) => {
   const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
     name: model.name,
-    writable: model.name === "Ship",
-    readOnlyReason: model.name === "Planet" ? "Los recursos se ajustan por cantidades desde el módulo Materiales; el editor de registros es de solo lectura." : model.name === "Ship" ? null : "En esta etapa solo se habilitan ajustes de recursos y naves.",
+    writable: false,
+    readOnlyReason: model.name === "Planet" ? "Los recursos se ajustan por cantidades desde el módulo Materiales; el editor de registros es de solo lectura." : model.name === "Ship" ? "Las naves se entregan y retiran desde el módulo Naves; el editor genérico es de solo lectura." : "En esta etapa solo se habilitan ajustes de recursos y naves.",
     idField: idFieldFor(model).name,
     fields: model.fields.filter((field: any) => !SENSITIVE_FIELD.test(field.name) && (field.kind === "scalar" || field.kind === "enum")).map((field: any) => ({
       name: field.name,
@@ -1482,7 +1483,7 @@ function renderModule(module,data){
  $("model").addEventListener("change",()=>{recordsOffset=0;loadRecords().catch(e=>say(e.message,true))});$("records-prev").addEventListener("click",()=>{recordsOffset=Math.max(0,recordsOffset-25);loadRecords().catch(e=>say(e.message,true))});$("records-next").addEventListener("click",()=>{recordsOffset+=25;loadRecords().catch(e=>say(e.message,true))});
  $("refresh").addEventListener("click",()=>loadRecords().then(()=>say("Registros actualizados.")).catch(e=>say(e.message,true)));
  $("new").addEventListener("click",()=>{selectedId=null;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));$("editor").value="{}";$("editor-title").textContent="Nuevo registro · completá los campos requeridos";});
- async function confirmAction(operation,data){const model=models.find(m=>m.name===selectedModel);if(!model?.writable&&!(selectedModel==="Planet"&&operation==="adjustResources")){say(model?.readOnlyReason||"Este modelo es de solo lectura.",true);return}const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const code=window.prompt("Telegram envió un código de seguridad al administrador. Ingresalo para continuar.");if(!code){say("Operación cancelada. No se modificaron datos.");return}const accepted=window.prompt("Escribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase,secondFactorCode:code.trim().toLowerCase()})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
+ async function confirmAction(operation,data){const model=models.find(m=>m.name===selectedModel);if(!model?.writable&&!(selectedModel==="Planet"&&operation==="adjustResources")&&!(selectedModel==="Ship"&&["create","adjustQuantity"].includes(operation))){say(model?.readOnlyReason||"Este modelo es de solo lectura.",true);return}const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const code=window.prompt("Telegram envió un código de seguridad al administrador. Ingresalo para continuar.");if(!code){say("Operación cancelada. No se modificaron datos.");return}const accepted=window.prompt("Escribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase,secondFactorCode:code.trim().toLowerCase()})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
  $("save").addEventListener("click",async()=>{try{const raw=JSON.parse($("editor").value);if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("El editor debe contener un objeto JSON.");if(selectedId)delete raw[models.find(m=>m.name===selectedModel).idField];await confirmAction(selectedId?"update":"create",raw)}catch(e){say(e.message,true)}});
  $("delete").addEventListener("click",async()=>{if(!selectedId){say("Seleccioná un registro para eliminar.",true);return}const warnings={Planet:"ATENCIÓN: eliminar este planeta puede borrar en cascada las naves estacionadas, construcciones, investigaciones, expediciones, movimientos de flota y descubrimientos asociados. Los movimientos en tránsito pueden perderse.",Player:"ATENCIÓN: eliminar este jugador puede borrar en cascada sus naves, expediciones, movimientos, investigaciones, descubrimientos, rutas hiperespaciales, clasificaciones de temporada y bonificaciones de prueba. Sus planetas (incluida su capital) pueden quedar sin propietario. Los informes de combate se conservan como referencias históricas.",Ship:"Se eliminará este registro de nave y su cantidad dejará de estar disponible en la partida.",FleetMovement:"Se eliminará este movimiento de flota. Las naves asociadas al movimiento podrían dejar de estar representadas en tránsito."};const warning=warnings[selectedModel]||"Se eliminará este registro. Las relaciones dependientes pueden verse afectadas por las reglas de borrado de la base de datos.";if(!window.confirm(warning+"\n\nEsta acción no se puede deshacer. ¿Querés continuar con la preparación de la eliminación?")){say("Eliminación cancelada. No se modificaron datos.");return}try{await confirmAction("delete",null)}catch(e){say(e.message,true)}});
  async function loadAudit(){const data=await api("/audit?limit="+pageSize+"&offset="+auditOffset);$("audit").innerHTML=data.records.length?data.records.map(item=>'<div class="audit"><b>'+escapeHtml(item.operation.toUpperCase())+' · '+escapeHtml(item.modelName)+'</b> · '+escapeHtml(item.recordId||"nuevo")+'<br>'+escapeHtml(item.reason)+'<br><span class="muted">Admin '+escapeHtml(item.adminTelegramId)+' · '+escapeHtml(new Date(item.createdAt).toLocaleString("es-AR"))+'</span></div>').join(""):'Sin operaciones registradas.';$("audit-page").textContent="Mostrando "+(data.total?data.offset+1:0)+"–"+(data.offset+data.records.length)+" de "+data.total;$("audit-prev").disabled=data.offset===0;$("audit-next").disabled=data.offset+data.records.length>=data.total||data.offset+data.records.length>=1000000}
