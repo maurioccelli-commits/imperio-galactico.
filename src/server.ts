@@ -735,23 +735,59 @@ async function settleFleetMovements(playerId: string) {
      await tx.fleetMovement.update({where:{id:current.id},data:{status:"completed"}});
      return;
     }
-    // No resolver ni cerrar el combate hasta comprobar que ambos bandos
-    // tienen un planeta propio donde conservar las naves supervivientes.
-    if(!await findSafeHome(playerId,current.originPlanetId) ||
-       !await findSafeHome(defender.playerId,defender.originPlanetId)){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
+    const defenderIsPirate=defender.player.commanderName==="Corsarios del Vacío";
+    const attackerHome=await findSafeHome(playerId,current.originPlanetId);
+    if(!attackerHome){await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;}
+    // Los Corsarios usan bases neutrales: no exigirles un planeta propio.
+    // Sus supervivientes regresan mediante pirate_return, cuyo procesador
+    // redirige la flota si la base original fue colonizada.
+    const returnPirateFleet=async(homePlanetId:string,meetingPlanetId:string,ships:Record<string,number>)=>{
+     const alive=Object.fromEntries(Object.entries(ships).filter(([type,qty])=>!type.startsWith("_")&&Number(qty)>0));
+     if(!Object.keys(alive).length)return true;
+     const [home,meeting]=await Promise.all([
+      tx.planet.findUnique({where:{id:homePlanetId},include:{system:true}}),
+      tx.planet.findUnique({where:{id:meetingPlanetId},include:{system:true}})
+     ]);
+     if(!meeting?.system)return false;
+     let destination=home;
+     if(!destination?.system){
+      destination=await tx.planet.findFirst({
+       where:{ownerId:null,mainOwnerId:null,systemId:{not:null}},
+       include:{system:true},orderBy:{createdAt:"asc"}
+      });
+     }
+     if(!destination?.system)return false;
+     const route=await calculateHyperlaneDistance(defender.playerId,meeting.system,destination.system,tx);
+     const speeds=Object.keys(alive).map(type=>shipCatalog[type]?.speed||60);
+     const travelSeconds=fleetReturnTravelSeconds(route.distance,speeds);
+     await tx.fleetMovement.create({data:{
+      playerId:defender.playerId,originPlanetId:meetingPlanetId,targetPlanetId:destination.id,
+      missionType:"pirate_return",fleet:alive,routeSystems:route.systems,routeLegDistances:route.legDistances,
+      distance:route.distance,travelSeconds,arrivesAt:new Date(Date.now()+travelSeconds*1000)
+     }});
+     return true;
+    };
+    if(!defenderIsPirate && !await findSafeHome(defender.playerId,defender.originPlanetId)){
+     await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;
+    }
     const defenderFleet=(defender.fleet||{}) as Record<string,number>;
     const battle=resolveFleetBattle(attackingFleet,defenderFleet,shipCatalog);
     const {attackPower,defensePower,attackerWon}=battle;
     const a=battle.attacker,d=battle.defender;
+    // Programar primero el retorno pirata. Si no hay una ruta/base utilizable,
+    // se aplaza todo el combate sin acreditar ni duplicar naves de ningún bando.
+    if(defenderIsPirate && !await returnPirateFleet(defender.originPlanetId,current.targetPlanetId,d.survivors)){
+     await tx.fleetMovement.update({where:{id:current.id},data:{arrivesAt:fleetMovementRetryAt(new Date())}});return;
+    }
     await returnFleet(playerId,current.originPlanetId,current.targetPlanetId,a.survivors);
     if(attackerWon){
-     await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+     if(!defenderIsPirate)await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
      await tx.fleetMovement.update({where:{id:defender.id},data:{status:"intercepted"}});
     }else{
      const colonizers=d.survivors.colonizer||0;
      if(colonizers>0)await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"outbound"}});
      else{
-      await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
+      if(!defenderIsPirate)await returnFleet(defender.playerId,defender.originPlanetId,defender.targetPlanetId,d.survivors);
       await tx.fleetMovement.update({where:{id:defender.id},data:{fleet:d.survivors,status:"failed"}});
      }
     }
