@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 test("administrator confirmation hashes are independent of JSON key ordering", () => {
   assert.equal(
@@ -437,5 +437,83 @@ test("admin editor does not permit ordinary player ships on neutral worlds", asy
       playerId: "player-a", planetId: "neutral-world"
     }),
     /debe ser el propietario/
+  );
+});
+
+
+test("admin editor enforces construction queue capacity, uniqueness and next building level", async () => {
+  const client = {
+    planet: { findUnique: async () => ({ id: "planet-a" }) },
+    building: { findUnique: async () => ({ level: 2 }) },
+    constructionJob: { findMany: async () => [{ id: "job-a", buildingType: "iron_mine" }] }
+  };
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ConstructionJob", { planetId: "planet-a", buildingType: "iron_mine", targetLevel: 3 }),
+    /misma mejora/
+  );
+  client.constructionJob.findMany = async () => [
+    { id: "job-a", buildingType: "iron_mine" },
+    { id: "job-b", buildingType: "farm" }
+  ];
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ConstructionJob", { planetId: "planet-a", buildingType: "laboratory", targetLevel: 3 }),
+    /hasta 2 construcciones/
+  );
+  client.constructionJob.findMany = async () => [];
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ConstructionJob", { planetId: "planet-a", buildingType: "laboratory", targetLevel: 4 }),
+    /siguiente nivel disponible/
+  );
+  await validateAdminJobConsistency(client, "ConstructionJob", { planetId: "planet-a", buildingType: "laboratory", targetLevel: 3 });
+});
+
+test("admin editor prevents research concurrency, skipped levels, insufficient lab and unmet prerequisites", async () => {
+  const client = {
+    researchJob: { findMany: async () => [{ id: "active-job" }] },
+    researchProgress: { findMany: async () => [] },
+    building: { findUnique: async () => ({ level: 4 }) }
+  };
+  const base = { playerId: "player-a", planetId: "planet-a", technologyId: "metallurgy", targetLevel: 1 };
+  await assert.rejects(validateAdminJobConsistency(client, "ResearchJob", base), /Ya hay una investigación/);
+  client.researchJob.findMany = async () => [];
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ResearchJob", { ...base, targetLevel: 2 }),
+    /siguiente nivel disponible/
+  );
+  client.building.findUnique = async () => ({ level: 0 });
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ResearchJob", base),
+    /laboratorio no alcanza/
+  );
+  client.building.findUnique = async () => ({ level: 2 });
+  client.researchProgress.findMany = async () => [];
+  await assert.rejects(
+    validateAdminJobConsistency(client, "ResearchJob", { ...base, technologyId: "efficient_mining" }),
+    /requisitos tecnológicos/
+  );
+  client.researchProgress.findMany = async () => [{ technologyId: "metallurgy", level: 1 }];
+  await validateAdminJobConsistency(client, "ResearchJob", {
+    ...base, technologyId: "efficient_mining"
+  });
+});
+
+test("admin editor allows updating the same active job without counting itself as a duplicate", async () => {
+  const constructionClient = {
+    planet: { findUnique: async () => ({ id: "planet-a" }) },
+    building: { findUnique: async () => ({ level: 1 }) },
+    constructionJob: { findMany: async () => [{ id: "job-a", buildingType: "laboratory" }] }
+  };
+  await validateAdminJobConsistency(
+    constructionClient, "ConstructionJob",
+    { targetLevel: 2 }, { id: "job-a", planetId: "planet-a", buildingType: "laboratory", status: "building", targetLevel: 2 }
+  );
+  const researchClient = {
+    researchJob: { findMany: async () => [{ id: "research-a" }] },
+    researchProgress: { findMany: async () => [] },
+    building: { findUnique: async () => ({ level: 1 }) }
+  };
+  await validateAdminJobConsistency(
+    researchClient, "ResearchJob",
+    { targetLevel: 1 }, { id: "research-a", playerId: "player-a", planetId: "planet-a", technologyId: "metallurgy", status: "researching", targetLevel: 1 }
   );
 });
