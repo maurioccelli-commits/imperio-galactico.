@@ -10,6 +10,8 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
+const ADMIN_READ_ONLY_MODELS = new Set(["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant"]);
+const ADMIN_READ_ONLY_REASON = "Este registro representa descubrimientos, rutas o clasificaciones de juego y solo puede modificarse mediante las reglas propias del juego.";
 const ADMIN_DELETE_REQUIRES_CASCADE_REVIEW = new Set(["Player", "Sector", "StarSystem", "Planet", "Season"]);
 
 export function adminDeleteProtectionReason(modelName: string): string | null {
@@ -46,6 +48,7 @@ const modelDefinitions: any[] = dmmf.datamodel.models;
 export function adminPrepareErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (message === "MODEL_NOT_AVAILABLE") return "Modelo no disponible.";
+  if (message === "MODEL_READ_ONLY") return ADMIN_READ_ONLY_REASON;
   if (message === "MODEL_WITHOUT_ID") return "El modelo no tiene un identificador administrable.";
   if (/^(?:Los datos deben ser un objeto JSON\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
   return "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente.";
@@ -54,6 +57,12 @@ export function adminPrepareErrorMessage(error: unknown): string {
 export function adminModel(name: string) {
   const model = modelDefinitions.find(item => item.name === name);
   if (!model || INTERNAL_MODELS.has(name)) throw new Error("MODEL_NOT_AVAILABLE");
+  return model;
+}
+
+export function adminWritableModel(name: string) {
+  const model = adminModel(name);
+  if (ADMIN_READ_ONLY_MODELS.has(name)) throw new Error("MODEL_READ_ONLY");
   return model;
 }
 
@@ -820,7 +829,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     });
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
-    const model = adminModel(payload.model);
+    const model = adminWritableModel(payload.model);
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -1153,6 +1162,8 @@ adminRouter.get("/players/:id/snapshot", async (req, res) => {
 adminRouter.get("/models", (_req, res) => {
   const models = modelDefinitions.filter(model => !INTERNAL_MODELS.has(model.name)).map(model => ({
     name: model.name,
+    writable: !ADMIN_READ_ONLY_MODELS.has(model.name),
+    readOnlyReason: ADMIN_READ_ONLY_MODELS.has(model.name) ? ADMIN_READ_ONLY_REASON : null,
     idField: idFieldFor(model).name,
     fields: model.fields.filter((field: any) => !SENSITIVE_FIELD.test(field.name) && (field.kind === "scalar" || field.kind === "enum")).map((field: any) => ({
       name: field.name,
@@ -1207,7 +1218,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (!["create", "update", "delete"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
-    const model = adminModel(modelName);
+    const model = adminWritableModel(modelName);
     if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
       return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     }
@@ -1277,6 +1288,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     if (error instanceof Error && error.message === "MODEL_NOT_AVAILABLE") {
       return res.status(404).json({ error: "Modelo no disponible." });
     }
+    if (error instanceof Error && error.message === "MODEL_READ_ONLY") return res.status(409).json({ error: ADMIN_READ_ONLY_REASON });
     console.error("Admin action preparation failed:", error);
     res.status(400).json({ error: adminPrepareErrorMessage(error) });
   }
@@ -1296,6 +1308,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "CONFIRMATION_PHRASE") return res.status(400).json({ error: "La frase de confirmación no coincide." });
     if (message === "SECOND_FACTOR_INVALID") return res.status(401).json({ error: "El código de Telegram es incorrecto o venció. Prepará una nueva operación." });
     if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
+    if (message === "MODEL_READ_ONLY") return res.status(409).json({ error: ADMIN_READ_ONLY_REASON });
     if (message === "ADMIN_DELETE_REQUIRES_CASCADE_REVIEW") return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
