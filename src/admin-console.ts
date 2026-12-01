@@ -511,7 +511,7 @@ export function parseAdminResourceAdjustment(data: unknown) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Los datos del ajuste deben ser un objeto.");
   const value = data as Record<string, unknown>;
   if (typeof value.resource !== "string" || !allowed.has(value.resource)) throw new Error("El recurso indicado no está permitido.");
-  if (typeof value.delta !== "string" || !/^-?\\d+$/.test(value.delta) || value.delta === "-0" || value.delta === "0") {
+  if (typeof value.delta !== "string" || !/^-?[0-9]+$.test(value.delta) || value.delta === "-0" || value.delta === "0") {
     throw new Error("La cantidad debe ser un entero distinto de cero; usá positivo para entregar y negativo para retirar.");
   }
   const delta = BigInt(value.delta);
