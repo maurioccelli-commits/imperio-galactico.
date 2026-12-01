@@ -63,8 +63,9 @@ test("historical audit backfill flags same-timestamp ownership changes as ambigu
     { id: "planet-b-transfer", modelName: "Planet", recordId: "planet-b", beforeData: { id: "planet-b", ownerId: "player-4" }, afterData: { id: "planet-b", ownerId: "player-5" }, createdAt: at },
     { id: "planet-a-later", modelName: "Planet", recordId: "planet-a", beforeData: { id: "planet-a", ownerId: "player-3" }, afterData: { id: "planet-a", ownerId: "player-4" }, createdAt: new Date(at.getTime() + 1) }
   ];
+  entries.push({ id: "planet-a-same-time-job", modelName: "ConstructionJob", recordId: "job-same-time", beforeData: null, afterData: { planetId: "planet-a" }, createdAt: at });
   assert.deepEqual([...adminAuditAmbiguousOwnershipEntries(entries)].sort(), [
-    "planet-a-transfer-1", "planet-a-transfer-2"
+    "planet-a-same-time-job", "planet-a-transfer-1", "planet-a-transfer-2"
   ]);
 });
 
