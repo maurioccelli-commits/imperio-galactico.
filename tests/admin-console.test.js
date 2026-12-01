@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment, parseAdminShipAdjustment } from "../dist/admin-console.js";
+import { adminModel, adminWritableModel, adminStageOneOperationAllowed, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues, parseAdminResourceAdjustment, parseAdminShipAdjustment } from "../dist/admin-console.js";
 
 
 test("admin resource adjustments accept only whitelisted integer deltas", () => {
@@ -980,4 +980,21 @@ test("stage-one ship grants require a positive quantity and allow zero only when
   assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 4 }));
   assert.throws(() => validateAdminDomainValues("Ship", { quantity: 2147483648 }), /supera el máximo/);
   assert.throws(() => validateAdminDomainValues("Ship", {}, { id: "ship-1", quantity: -1 }), /no puede ser negativo/);
+});
+
+test("stage-one admin operation matrix allows only resource and ship quantity adjustments", () => {
+  assert.equal(adminStageOneOperationAllowed("Planet", "adjustResources"), true);
+  for (const operation of ["create", "update", "delete", "adjustQuantity", "unknown"]) {
+    assert.equal(adminStageOneOperationAllowed("Planet", operation), false, "Planet " + operation + " must remain blocked");
+  }
+  assert.equal(adminStageOneOperationAllowed("Ship", "create"), true);
+  assert.equal(adminStageOneOperationAllowed("Ship", "adjustQuantity"), true);
+  for (const operation of ["update", "delete", "adjustResources", "unknown"]) {
+    assert.equal(adminStageOneOperationAllowed("Ship", operation), false, "Ship " + operation + " must remain blocked");
+  }
+  for (const model of ["Player", "Building", "ResearchProgress", "FleetMission", "FleetMovement", "ResearchJob", "ConstructionJob", "Season", "GalacticEvent"]) {
+    for (const operation of ["create", "update", "delete", "adjustResources", "adjustQuantity"]) {
+      assert.equal(adminStageOneOperationAllowed(model, operation), false, model + " " + operation + " must remain blocked");
+    }
+  }
 });
