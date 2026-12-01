@@ -545,6 +545,49 @@ test("admin editor ensures an expedition target planet belongs to its selected t
 });
 
 
+test("admin editor validates interception target ownership, destination and arrival window", async () => {
+  const defender = {
+    id: "enemy-convoy",
+    playerId: "player-b",
+    targetPlanetId: "shared-destination",
+    status: "outbound",
+    arrivesAt: new Date("2026-12-02T12:00:00Z")
+  };
+  const client = {
+    planet: {
+      findUnique: async () => ({ ownerId: "player-a", mainOwnerId: null })
+    },
+    fleetMovement: {
+      findFirst: async ({ where }) => where.id === defender.id &&
+        where.missionType.in.includes("colonize") && where.status === defender.status ? defender : null
+    }
+  };
+  const valid = {
+    playerId: "player-a",
+    originPlanetId: "owned-origin",
+    targetPlanetId: "shared-destination",
+    missionType: "intercept",
+    arrivesAt: new Date("2026-12-02T11:00:00Z"),
+    fleet: { fighter: 2, _targetMovementId: "enemy-convoy" }
+  };
+  await validateAdminOwnershipConsistency(client, "FleetMovement", valid);
+
+  await assert.rejects(
+    validateAdminOwnershipConsistency(client, "FleetMovement", {
+      ...valid, fleet: { ...valid.fleet, _targetMovementId: "missing-convoy" }
+    }),
+    /no existe o ya no está disponible/
+  );
+  defender.playerId = "player-a";
+  await assert.rejects(validateAdminOwnershipConsistency(client, "FleetMovement", valid), /mismo jugador/);
+  defender.playerId = "player-b";
+  defender.targetPlanetId = "other-destination";
+  await assert.rejects(validateAdminOwnershipConsistency(client, "FleetMovement", valid), /mismo planeta/);
+  defender.targetPlanetId = "shared-destination";
+  defender.arrivesAt = new Date("2026-12-02T10:30:00Z");
+  await assert.rejects(validateAdminOwnershipConsistency(client, "FleetMovement", valid), /llegará antes que la intercepción/);
+});
+
 test("admin editor accepts return movements that depart from a planet no longer owned by the fleet player", async () => {
   const client = {
     planet: {
