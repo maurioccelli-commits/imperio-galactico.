@@ -558,8 +558,7 @@ adminRouter.get("/players", async (req, res) => {
     const [players, total] = await Promise.all([
       prisma.player.findMany({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        sk
-ip: offset,
+        skip: offset,
         take: limit,
         select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
       }),
