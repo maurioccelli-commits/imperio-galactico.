@@ -173,6 +173,16 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
       (!Number.isInteger(merged.targetLevel) || merged.targetLevel < 1)) {
     throw new Error("El nivel objetivo de construcción debe ser al menos 1.");
   }
+  if (modelName === "FleetMovement") {
+    const missionTypes = new Set(["transfer", "return", "pirate_return", "intercept", "colonize", "pirate_raid"]);
+    const movementStatuses = new Set(["outbound", "completed", "failed", "intercepted"]);
+    if (typeof merged.missionType !== "string" || !missionTypes.has(merged.missionType)) {
+      throw new Error("El tipo de misión de flota no pertenece a las operaciones imperiales permitidas.");
+    }
+    if (typeof merged.status !== "string" || !movementStatuses.has(merged.status)) {
+      throw new Error("El estado del movimiento de flota no es válido.");
+    }
+  }
   if (modelName === "FleetMovement" && merged.fleet !== undefined) {
     const fleet = merged.fleet;
     if (!fleet || typeof fleet !== "object" || Array.isArray(fleet)) {
