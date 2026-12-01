@@ -406,7 +406,7 @@ test("admin editor restricts expedition and research records to real catalog def
   assert.throws(() => validateAdminDomainValues("Building", { type: "laboratory", level: 21 }), /entre 1 y 20/);
   assert.throws(() => validateAdminDomainValues("Building", { type: "laboratory", level: 0 }), /entre 1 y 20/);
   assert.doesNotThrow(() => validateAdminDomainValues("Building", { type: "laboratory" }));
-  assert.throws(() => validateAdminDomainValues("ConstructionJob", { targetLevel: 0 }), /entre 1 y 20/);
+  assert.throws(() => validateAdminDomainValues("ConstructionJob", { buildingType: "laboratory", targetLevel: 0 }), /entre 1 y 20/);
 });
 
 test("admin editor validates merged numeric values when an update changes another field", () => {
