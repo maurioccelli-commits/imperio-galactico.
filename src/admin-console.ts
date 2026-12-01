@@ -559,6 +559,19 @@ adminRouter.get("/players", async (req, res) => {
       prisma.player.findMany({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         sk
+ip: offset,
+        take: limit,
+        select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
+      }),
+      prisma.player.count()
+    ]);
+    res.json({ players: adminSafe(players), total, limit, offset });
+  } catch (error) {
+    console.error("Admin player list failed:", error);
+    res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
+  }
+});
+
 adminRouter.get("/players/:id/modules/:module", async (req, res) => {
   try {
     const playerId = req.params.id;
@@ -656,18 +669,6 @@ adminRouter.get("/players/:id/modules/:module", async (req, res) => {
   }
 });
 
-ip: offset,
-        take: limit,
-        select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
-      }),
-      prisma.player.count()
-    ]);
-    res.json({ players: adminSafe(players), total, limit, offset });
-  } catch (error) {
-    console.error("Admin player list failed:", error);
-    res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
-  }
-});
 
 adminRouter.get("/players/:id/snapshot", async (req, res) => {
   try {
