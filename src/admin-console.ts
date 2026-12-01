@@ -51,6 +51,19 @@ function jsonSafe(value: any): any {
   return value;
 }
 
+export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
+  const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
+  const safeRecordId = (recordId ?? "Nuevo registro").replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, 160);
+  const safeReason = reason.replace(/[\\u0000-\\u001f\\u007f]+/g, " ").replace(/\\s+/g, " ").trim().slice(0, 300);
+  return [
+    "Código de autorización de Imperio Galáctico: " + code,
+    "Operación: " + (operationLabels[operation] ?? "Administrativa") + " · " + model,
+    "Registro: " + safeRecordId,
+    "Motivo: " + safeReason,
+    "Vence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje."
+  ].join("\\n");
+}
+
 export function adminSafe(value: any): any {
   if (Array.isArray(value)) return value.map(adminSafe);
   if (value && typeof value === "object") {
@@ -655,7 +668,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
       const telegramResponse = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: adminTelegramId, text: "Código de autorización de Imperio Galáctico: " + secondFactorCode + "\nOperación: " + operation + " · " + model.name + "\nVence en 5 minutos. Si no solicitaste esta operación, ignorá este mensaje." }),
+        body: JSON.stringify({ chat_id: adminTelegramId, text: buildAdminAuthorizationMessage(operation, model.name, recordId, reason, secondFactorCode) }),
         signal: AbortSignal.timeout(8000)
       });
       const telegramResult = await telegramResponse.json() as { ok?: boolean };
