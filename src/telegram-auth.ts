@@ -154,7 +154,8 @@ telegramAuthRouter.post("/bootstrap-test-commander", requireTelegram, async (req
       const assigned = await tx.planet.updateMany({
         where: { id: capital.id, ownerId: null, mainOwnerId: null },
         data: {
-          ownerId: created.id,
+          // Las capitales usan mainOwnerId; ownerId queda reservado para colonias.
+          ownerId: null,
           mainOwnerId: created.id,
           isMainPlanet: true,
           name: "Capital de Aetheriusar",
