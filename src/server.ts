@@ -1650,7 +1650,11 @@ const port = Number(process.env.PORT ?? 3000);
 app.listen(port, "0.0.0.0", () => {
   console.log(`Imperio Galáctico API escuchando en :${port}`);
   void registerTelegramWebhook();
-  void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
+  if (process.env.APP_ENV === "testing" && process.env.ENABLE_AETHERIUSAR_TEST_GRANT === "true") {
+    void applyAetheriusarTestGrantOnce().catch(error => console.error("No se pudo aplicar el paquete de pruebas:", error));
+  } else {
+    console.info("Paquete de pruebas de Aetheriusar deshabilitado; requiere APP_ENV=testing y ENABLE_AETHERIUSAR_TEST_GRANT=true.");
+  }
   void ensureActiveSeason(prisma).catch(error => console.error("No se pudo inicializar la temporada:", error));
   void ensureGalaxy(prisma).catch(error => console.error("No se pudo inicializar la galaxia:", error));
 });
