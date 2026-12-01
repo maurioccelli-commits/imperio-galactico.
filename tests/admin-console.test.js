@@ -384,6 +384,9 @@ test("admin editor rejects empty, unknown, zero-only and forged fleet compositio
   assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { _arbitrary: 1 } }), /campo reservado/);
   assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", fleet: { fighter: 1, _targetMovementId: "movement-1" } }), /metadatos de intercepción/);
   assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "intercept", fleet: { fighter: 1, _targetMovementId: 42 } }), /identificador de movimiento válido/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "teleport", status: "outbound", fleet: { fighter: 1 } }), /tipo de misión/);
+  assert.throws(() => validateAdminDomainValues("FleetMovement", { missionType: "transfer", status: "teleported", fleet: { fighter: 1 } }), /estado del movimiento/);
+  assert.doesNotThrow(() => validateAdminDomainValues("FleetMovement", { missionType: "return", status: "outbound", fleet: { transport: 2 } }));
 });
 
 test("admin editor restricts expedition and research records to real catalog definitions", () => {
