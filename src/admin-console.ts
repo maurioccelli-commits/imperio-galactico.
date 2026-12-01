@@ -2,6 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Router, type Response, type NextFunction } from "express";
 import { prisma } from "./db.js";
+import { shipCatalog } from "./galaxy.js";
+import { researchDefinitions } from "./research.js";
 import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
@@ -150,18 +152,49 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
   if (modelName === "FleetMission" && merged.quantity !== undefined && merged.quantity < 1) {
     throw new Error("Una expedición debe contener al menos una nave.");
   }
+  if (modelName === "FleetMission") {
+    if (merged.shipType !== "scout" || !shipCatalog[merged.shipType]) {
+      throw new Error("Una expedición de exploración debe utilizar una nave exploradora válida.");
+    }
+  }
+  if (modelName === "ResearchJob" || modelName === "ResearchProgress") {
+    const definition = researchDefinitions.find(item => item.id === merged.technologyId);
+    if (!definition) throw new Error("La tecnología indicada no existe en el catálogo imperial.");
+    if (modelName === "ResearchJob" &&
+        (!Number.isInteger(merged.targetLevel) || merged.targetLevel < 1 || merged.targetLevel > definition.maxLevel)) {
+      throw new Error("El nivel objetivo de investigación debe estar dentro del máximo permitido para esa tecnología.");
+    }
+    if (modelName === "ResearchProgress" &&
+        (!Number.isInteger(merged.level) || merged.level < 0 || merged.level > definition.maxLevel)) {
+      throw new Error("El nivel de progreso debe estar dentro del máximo permitido para esa tecnología.");
+    }
+  }
+  if (modelName === "ConstructionJob" && merged.targetLevel !== undefined &&
+      (!Number.isInteger(merged.targetLevel) || merged.targetLevel < 1)) {
+    throw new Error("El nivel objetivo de construcción debe ser al menos 1.");
+  }
   if (modelName === "FleetMovement" && merged.fleet !== undefined) {
     const fleet = merged.fleet;
     if (!fleet || typeof fleet !== "object" || Array.isArray(fleet)) {
       throw new Error("La composición de la flota debe ser un objeto válido.");
     }
+    let totalShips = 0;
     for (const [shipType, quantity] of Object.entries(fleet)) {
-      // Internal metadata (for example, an interception target) is not a ship count.
-      if (shipType.startsWith("_")) continue;
+      if (shipType === "_targetMovementId") {
+        if (merged.missionType !== "intercept" || typeof quantity !== "string" || !quantity.trim()) {
+          throw new Error("Los metadatos de intercepción solo admiten un identificador de movimiento válido.");
+        }
+        continue;
+      }
+      if (shipType.startsWith("_") || !Object.prototype.hasOwnProperty.call(shipCatalog, shipType)) {
+        throw new Error("La flota contiene un tipo de nave desconocido o un campo reservado.");
+      }
       if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 0) {
         throw new Error("La cantidad de cada nave en la flota debe ser un entero no negativo.");
       }
+      totalShips += quantity;
     }
+    if (totalShips < 1) throw new Error("Un movimiento de flota debe transportar al menos una nave.");
   }
 }
 
