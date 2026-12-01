@@ -58,7 +58,7 @@ export function adminPrepareErrorMessage(error: unknown): string {
   if (message === "MODEL_NOT_AVAILABLE") return "Modelo no disponible.";
   if (message === "MODEL_READ_ONLY") return ADMIN_READ_ONLY_REASON;
   if (message === "MODEL_WITHOUT_ID") return "El modelo no tiene un identificador administrable.";
-  if (/^(?:Los datos deben ser un objeto JSON\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
+  if (/^(?:Los datos deben ser un objeto JSON\.|Los datos del ajuste deben ser un objeto\.|El recurso indicado no está permitido\.|La cantidad debe ser un entero distinto de cero; usá positivo para entregar y negativo para retirar\.|La cantidad excede el límite admitido\.|El campo .+ debe ser (?:texto|un entero válido|un entero|numérico|verdadero o falso|una fecha válida|una lista|un objeto JSON|estar codificado en base64)\.|El campo .+ no puede ser nulo\.|El campo .+ no es válido\.|El campo .+ no pertenece a sus opciones permitidas\.|El campo .+ no existe o no es un campo simple\.|El identificador de un registro no se puede modificar\.|Tipo de campo no administrable: .+)$/.test(message)) return message;
   return "No se pudo preparar la operación administrativa. Revisá los datos e intentá nuevamente.";
 }
 
@@ -1370,6 +1370,8 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
     if (message === "MODEL_READ_ONLY") return res.status(409).json({ error: ADMIN_READ_ONLY_REASON });
     if (message === "ADMIN_DELETE_REQUIRES_CASCADE_REVIEW") return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
+    if (message === "ADMIN_RESOURCE_BALANCE_INSUFFICIENT") return res.status(409).json({ error: "El planeta no tiene saldo suficiente para retirar esa cantidad. No se aplicaron cambios." });
+    if (message === "ADMIN_RESOURCE_BALANCE_OVERFLOW") return res.status(409).json({ error: "El saldo resultante supera el límite admitido. No se aplicaron cambios." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
   }
