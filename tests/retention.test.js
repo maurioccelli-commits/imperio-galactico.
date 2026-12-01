@@ -64,3 +64,36 @@ test("retention cleanup does nothing when another instance holds the advisory lo
   const result = await runRetentionCleanup(client, new Date("2026-12-01T12:00:00.000Z"));
   assert.deepEqual(result, { skipped: true, challengesDeleted: 0, playersDeleted: 0 });
 });
+
+test("retention cleanup preserves a captain's history if the captain becomes active before deletion", async () => {
+  const calls = [];
+  const tx = {
+    $queryRaw: async () => [{ locked: true }],
+    adminActionChallenge: { deleteMany: async () => ({ count: 0 }) },
+    player: {
+      findMany: async () => [{ id: "recently-active" }],
+      deleteMany: async args => {
+        calls.push({ playerDeleteWhere: args.where });
+        return { count: 0 };
+      }
+    },
+    planet: {
+      findMany: async args => {
+        calls.push({ planetFindWhere: args.where });
+        return [{ id: "protected-world" }];
+      },
+      deleteMany: async args => calls.push({ planetDeleteWhere: args.where })
+    },
+    battleReport: {
+      deleteMany: async args => calls.push({ battleReportDeleteWhere: args.where })
+    }
+  };
+  const client = { $transaction: async callback => callback(tx) };
+
+  const result = await runRetentionCleanup(client, new Date("2026-12-01T12:00:00.000Z"));
+  assert.deepEqual(result, { skipped: false, challengesDeleted: 0, playersDeleted: 0 });
+  assert.equal(calls.filter(x => x.playerDeleteWhere).length, 1);
+  assert.equal(calls.filter(x => x.planetFindWhere).length, 1);
+  assert.equal(calls.filter(x => x.planetDeleteWhere).length, 0);
+  assert.equal(calls.filter(x => x.battleReportDeleteWhere).length, 0);
+});
