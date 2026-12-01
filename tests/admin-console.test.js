@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -783,4 +783,14 @@ test("admin editor rejects null for required numeric and date fields instead of 
     fields: [{ name: "value", type: "Int", kind: "scalar", isRequired: false, isList: false, isId: false }]
   };
   assert.deepEqual(parseAdminData(nullableModel, { value: null }, "create"), { value: null });
+});
+
+
+test("generic admin delete blocks entities whose deletion cascades into game records", () => {
+  for (const model of ["Player", "Sector", "StarSystem", "Planet", "Season"]) {
+    assert.match(adminDeleteProtectionReason(model), /registros relacionados en cascada/);
+  }
+  for (const model of ["Building", "Ship", "ResearchProgress", "AdminAuditLog"]) {
+    assert.equal(adminDeleteProtectionReason(model), null);
+  }
 });
