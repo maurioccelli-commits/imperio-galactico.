@@ -53,8 +53,12 @@ function jsonSafe(value: any): any {
 
 export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
   const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
-  const safeRecordId = (recordId ?? "Nuevo registro").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 160);
-  const safeReason = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+  const cleanText = (value: string) => Array.from(value, character => {
+    const codePoint = character.charCodeAt(0);
+    return codePoint < 32 || codePoint === 127 ? " " : character;
+  }).join("").split(" ").filter(Boolean).join(" ");
+  const safeRecordId = cleanText(recordId ?? "Nuevo registro").slice(0, 160);
+  const safeReason = cleanText(reason).slice(0, 300);
   return [
     "Código de autorización de Imperio Galáctico: " + code,
     "Operación: " + (operationLabels[operation] ?? "Administrativa") + " · " + model,
