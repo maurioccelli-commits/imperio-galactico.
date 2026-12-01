@@ -162,6 +162,31 @@ export function buildAdminAuditAffectedPlayers(
   return assignments;
 }
 
+export function adminAuditAmbiguousOwnershipEntries(
+  entries: Array<{ id: string; modelName: string; recordId: string | null; beforeData: unknown; afterData: unknown; createdAt: Date }>
+): Set<string> {
+  const groups = new Map<string, Set<string>>();
+  const snapshotObject = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  for (const entry of entries) {
+    if (entry.modelName !== "Planet") continue;
+    const before = snapshotObject(entry.beforeData);
+    const after = snapshotObject(entry.afterData);
+    const planetId = entry.recordId ??
+      (typeof after?.id === "string" ? after.id : typeof before?.id === "string" ? before.id : null);
+    if (!planetId || !(entry.createdAt instanceof Date) || !Number.isFinite(entry.createdAt.getTime())) continue;
+    const key = planetId + "|" + entry.createdAt.getTime();
+    const ids = groups.get(key) ?? new Set<string>();
+    ids.add(entry.id);
+    groups.set(key, ids);
+  }
+  const ambiguous = new Set<string>();
+  for (const ids of groups.values()) {
+    if (ids.size > 1) for (const id of ids) ambiguous.add(id);
+  }
+  return ambiguous;
+}
+
 export function buildAdminAuditCandidatesWhere(
   playerId: string,
   historicalPlanetIds: ReadonlySet<string>,
