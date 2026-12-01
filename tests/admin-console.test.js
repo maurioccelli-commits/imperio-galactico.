@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, adminAuditRecordBelongsToPlayer, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("activity day boundaries use Argentina local midnight and reject invalid dates", () => {
@@ -10,6 +10,18 @@ test("activity day boundaries use Argentina local midnight and reject invalid da
   assert.throws(() => parseArgentinaAdminDay("2026-02-30"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay("30-11-2026"), /INVALID_ACTIVITY_DATE/);
   assert.throws(() => parseArgentinaAdminDay(undefined), /INVALID_ACTIVITY_DATE/);
+});
+
+test("daily admin audit filtering includes related records and deleted records via before snapshots", () => {
+  const owned = new Set(["planet-owned"]);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "player-1", beforeData: null, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "planet-owned", beforeData: null, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "ship-1", beforeData: { playerId: "player-1" }, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "building-1", beforeData: { planetId: "planet-owned" }, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "planet-deleted", beforeData: { ownerId: "player-1" }, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "battle-1", beforeData: { defenderPlayerId: "player-1" }, afterData: null }, "player-1", owned), true);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "other-ship", beforeData: { playerId: "player-2" }, afterData: null }, "player-1", owned), false);
+  assert.equal(adminAuditRecordBelongsToPlayer({ recordId: "other-record", beforeData: { planetId: "planet-other" }, afterData: null }, "player-1", owned), false);
 });
 
 test("admin pagination clamps limits and offsets and rejects malformed query values", () => {
