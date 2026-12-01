@@ -7,7 +7,7 @@ import {
 } from "../dist/economy.js";
 import { researchCost, researchDuration } from "../dist/research.js";
 import { planetBonus, planetCatalog, shipCatalog } from "../dist/galaxy.js";
-import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet } from "../dist/fleet-movements.js";
+import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet, fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("building costs scale by level and preserve integer resource amounts", () => {
   assert.deepEqual(costForLevel("iron_mine", 1), {
@@ -187,7 +187,6 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
