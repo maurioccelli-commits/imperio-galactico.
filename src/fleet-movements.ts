@@ -56,3 +56,8 @@ export function fleetMovementRetryAt(now: Date, delaySeconds = 900): Date {
   const safeDelay = Number.isFinite(delaySeconds) ? Math.max(60, Math.floor(delaySeconds)) : 900;
   return new Date(now.getTime() + safeDelay * 1000);
 }
+
+
+export function shouldReturnPirateInterceptionFleet(interceptorWon: boolean, survivingColonizers: number): boolean {
+  return interceptorWon || survivingColonizers <= 0;
+}
