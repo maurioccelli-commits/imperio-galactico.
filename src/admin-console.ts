@@ -9,6 +9,14 @@ import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
 const INTERNAL_MODELS = new Set(["AdminActionChallenge", "AdminAuditLog"]);
+const ADMIN_DELETE_REQUIRES_CASCADE_REVIEW = new Set(["Player", "Sector", "StarSystem", "Planet", "Season"]);
+
+export function adminDeleteProtectionReason(modelName: string): string | null {
+  return ADMIN_DELETE_REQUIRES_CASCADE_REVIEW.has(modelName)
+    ? "La eliminación de este modelo puede borrar registros relacionados en cascada. Esta operación requiere un procedimiento específico y no está disponible en el editor genérico."
+    : null;
+}
+
 const SENSITIVE_FIELD = /(?:token|secret|password|credential|api.?key|private.?key|mnemonic|seed(?:phrase)?|init.?data|authorization|cookie|session)/i;
 const ADMIN_PROTECTED_FIELDS: Record<string, Set<string>> = {
   // La vinculación Telegram es la identidad autenticada de la cuenta; nunca se cambia desde el editor genérico.
@@ -782,6 +790,8 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
         validateAdminDomainValues(model.name, data, before);
         after = await delegate.update({ where: { [idField.name]: payload.recordId }, data });
       } else if (payload.operation === "delete") {
+        const protectionReason = adminDeleteProtectionReason(model.name);
+        if (protectionReason) throw new Error("ADMIN_DELETE_REQUIRES_CASCADE_REVIEW");
         await delegate.delete({ where: { [idField.name]: payload.recordId } });
       } else {
         throw new Error("INVALID_ADMIN_OPERATION");
@@ -1230,6 +1240,7 @@ adminRouter.post("/execute", async (req: AuthenticatedRequest, res) => {
     if (message === "CONFIRMATION_PHRASE") return res.status(400).json({ error: "La frase de confirmación no coincide." });
     if (message === "SECOND_FACTOR_INVALID") return res.status(401).json({ error: "El código de Telegram es incorrecto o venció. Prepará una nueva operación." });
     if (message === "RECORD_NOT_FOUND") return res.status(404).json({ error: "El registro ya no existe." });
+    if (message === "ADMIN_DELETE_REQUIRES_CASCADE_REVIEW") return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     console.error("Admin action failed:", error);
     res.status(400).json({ error: "La operación no pudo completarse. No se aplicaron cambios." });
   }
