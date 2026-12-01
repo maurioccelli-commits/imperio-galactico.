@@ -404,6 +404,8 @@ test("admin editor restricts expedition and research records to real catalog def
   assert.throws(() => validateAdminDomainValues("ResearchJob", { technologyId: "metallurgy", targetLevel: 1, startedAt: new Date("2026-01-02T00:00:00Z"), completesAt: new Date("2026-01-01T00:00:00Z") }), /anterior a su inicio/);
   assert.throws(() => validateAdminDomainValues("Building", { type: "reactor", level: 1 }), /no existe en el catálogo/);
   assert.throws(() => validateAdminDomainValues("Building", { type: "laboratory", level: 21 }), /entre 1 y 20/);
+  assert.throws(() => validateAdminDomainValues("Building", { type: "laboratory", level: 0 }), /entre 1 y 20/);
+  assert.doesNotThrow(() => validateAdminDomainValues("Building", { type: "laboratory" }));
   assert.throws(() => validateAdminDomainValues("ConstructionJob", { targetLevel: 0 }), /entre 1 y 20/);
 });
 
