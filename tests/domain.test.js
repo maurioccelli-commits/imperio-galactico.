@@ -187,7 +187,7 @@ test("colonization fuel cost scales with distance and total convoy ships", () =>
   assert.equal(colonizationFuelCost(0, { colonizer: 4 }), 0n);
 });
 
-import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
+import { fleetMovementFuelCost, fleetReturnTravelSeconds, isFleetMovementDue, isInterceptEligible, shouldReturnPirateInterceptionFleet, fleetMovementRetryAt, shouldTransferFleetOnArrival, retrySerializableTransaction } from "../dist/fleet-movements.js";
 
 test("normal fleet movement fuel cost preserves the established formula", () => {
   assert.equal(fleetMovementFuelCost(10, 4), 60n);
@@ -444,6 +444,12 @@ test("colony arrival rejects occupied, dual-owned, and uninhabitable targets", (
   assert.equal(canFoundColony({ ownerId: null, mainOwnerId: null, habitability: 0 }, 1, 3), false);
 });
 
+
+test("pirate interception survivors return only when the raid cannot continue", () => {
+  assert.equal(shouldReturnPirateInterceptionFleet(true, 3), true);
+  assert.equal(shouldReturnPirateInterceptionFleet(false, 0), true);
+  assert.equal(shouldReturnPirateInterceptionFleet(false, 2), false);
+});
 
 test("fleet fallback prefers its owned origin and otherwise uses an owned capital", () => {
   const origin = { id: "origin", ownerId: "other", mainOwnerId: null };
