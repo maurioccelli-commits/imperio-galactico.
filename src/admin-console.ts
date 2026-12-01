@@ -127,6 +127,12 @@ export function parseArgentinaAdminDay(raw: unknown): { start: Date; end: Date }
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
 }
 
+export function buildAdminAuditDateWhere(rawDate: unknown): { where: { createdAt?: { gte: Date; lt: Date } }; date: string | null } {
+  if (rawDate === undefined || rawDate === null || rawDate === "") return { where: {}, date: null };
+  const range = parseArgentinaAdminDay(rawDate);
+  return { where: { createdAt: { gte: range.start, lt: range.end } }, date: rawDate as string };
+}
+
 export function paginateAdminActivityEvents<T extends { at: Date; id: string }>(
   events: T[],
   rawLimit: unknown,
@@ -1301,12 +1307,16 @@ adminRouter.get("/models/:model/records", async (req, res) => {
 adminRouter.get("/audit", async (req, res) => {
   try {
     const { limit, offset } = parseAdminPagination(req.query.limit, req.query.offset);
+    const { where, date } = buildAdminAuditDateWhere(req.query.date);
     const [records, total] = await Promise.all([
-      prisma.adminAuditLog.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: limit }),
-      prisma.adminAuditLog.count()
+      prisma.adminAuditLog.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: limit }),
+      prisma.adminAuditLog.count({ where })
     ]);
-    res.json({ records: adminSafe(records), total, limit, offset });
+    res.json({ records: adminSafe(records), total, limit, offset, date, timezone: "America/Argentina/Buenos_Aires" });
   } catch (error) {
+    if (error instanceof Error && error.message === "INVALID_ACTIVITY_DATE") {
+      return res.status(400).json({ error: "Fecha inválida. Elegí un día válido." });
+    }
     console.error("Admin audit failed:", error);
     res.status(503).json({ error: "No se pudo cargar la auditoría." });
   }
