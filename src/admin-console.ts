@@ -4,6 +4,7 @@ import { Router, type Response, type NextFunction } from "express";
 import { prisma } from "./db.js";
 import { shipCatalog } from "./galaxy.js";
 import { researchDefinitions } from "./research.js";
+import { buildingDefinitions } from "./economy.js";
 import { requireTelegram, type AuthenticatedRequest } from "./telegram-auth.js";
 
 export const adminRouter = Router();
@@ -169,9 +170,37 @@ export function validateAdminDomainValues(modelName: string, data: Record<string
       throw new Error("El nivel de progreso debe estar dentro del máximo permitido para esa tecnología.");
     }
   }
-  if (modelName === "ConstructionJob" && merged.targetLevel !== undefined &&
-      (!Number.isInteger(merged.targetLevel) || merged.targetLevel < 1)) {
-    throw new Error("El nivel objetivo de construcción debe ser al menos 1.");
+  if (modelName === "Building") {
+    if (typeof merged.type !== "string" || !Object.prototype.hasOwnProperty.call(buildingDefinitions, merged.type)) {
+      throw new Error("El edificio indicado no existe en el catálogo imperial.");
+    }
+    if (!Number.isInteger(merged.level) || merged.level < 1 || merged.level > 20) {
+      throw new Error("El nivel del edificio debe estar entre 1 y 20.");
+    }
+  }
+  if (modelName === "ConstructionJob") {
+    if (typeof merged.buildingType !== "string" || !Object.prototype.hasOwnProperty.call(buildingDefinitions, merged.buildingType)) {
+      throw new Error("El tipo de construcción no existe en el catálogo imperial.");
+    }
+    if (!Number.isInteger(merged.targetLevel) || merged.targetLevel < 1 || merged.targetLevel > 20) {
+      throw new Error("El nivel objetivo de construcción debe estar entre 1 y 20.");
+    }
+    if (merged.status !== undefined && !["building", "completed"].includes(merged.status)) {
+      throw new Error("El estado de la construcción no es válido.");
+    }
+    if (merged.startedAt instanceof Date && merged.completesAt instanceof Date &&
+        merged.completesAt.getTime() < merged.startedAt.getTime()) {
+      throw new Error("La finalización de la construcción no puede ser anterior a su inicio.");
+    }
+  }
+  if (modelName === "ResearchJob") {
+    if (merged.status !== undefined && !["researching", "completed"].includes(merged.status)) {
+      throw new Error("El estado de la investigación no es válido.");
+    }
+    if (merged.startedAt instanceof Date && merged.completesAt instanceof Date &&
+        merged.completesAt.getTime() < merged.startedAt.getTime()) {
+      throw new Error("La finalización de la investigación no puede ser anterior a su inicio.");
+    }
   }
   if (modelName === "FleetMovement") {
     const missionTypes = new Set(["transfer", "return", "pirate_return", "intercept", "colonize", "pirate_raid"]);
