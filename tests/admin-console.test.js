@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminSafe, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
+
+test("admin pagination clamps limits and offsets and rejects malformed query values", () => {
+  assert.deepEqual(parseAdminPagination("25", "50"), { limit: 25, offset: 50 });
+  assert.deepEqual(parseAdminPagination("1000", "-1"), { limit: 100, offset: 0 });
+  assert.deepEqual(parseAdminPagination("0", "999999999999999999999"), { limit: 1, offset: 0 });
+  assert.deepEqual(parseAdminPagination("abc", "1.5"), { limit: 25, offset: 0 });
+  assert.deepEqual(parseAdminPagination(undefined, undefined), { limit: 25, offset: 0 });
+});
 
 test("Telegram admin authorization identifies operation target and reason without exposing submitted data", () => {
   const message = buildAdminAuthorizationMessage("delete", "Planet", "planet-123", "Retirar planeta duplicado", "a1b2c3d4e5f6");
