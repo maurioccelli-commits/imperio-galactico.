@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
+import { adminModel, adminWritableModel, adminSafe, adminDeleteProtectionReason, adminAuditRecordBelongsToPlayer, adminAuditPlanetIdsForPlayer, buildAdminAuditCandidatesWhere, buildAdminAuditKeysetWhere, adminAuditCursorFromEntry, buildAdminAuditAffectedPlayers, buildAdminAuditAffectedPlayerResults, adminAuditAmbiguousOwnershipEntries, buildAdminAuthorizationMessage, canonicalJson, parseAdminData, parseAdminPagination, parseArgentinaAdminDay, paginateAdminActivityEvents, validateAdminOwnershipConsistency, validateAdminJobConsistency, validateAdminDomainValues } from "../dist/admin-console.js";
 
 
 test("exploration collections use independent bounded pagination offsets", () => {
@@ -231,6 +231,16 @@ test("admin editor rejects invalid numeric values and immutable identifiers", ()
   const planet = adminModel("Planet");
   assert.throws(() => parseAdminData(planet, { iron: "many" }, "update"), /entero válido/);
   assert.throws(() => parseAdminData(planet, { id: "replacement" }, "update"), /identificador/);
+});
+
+test("admin console keeps exploration intelligence and competitive rankings read-only", () => {
+  for (const model of ["SystemDiscovery", "PlanetDiscovery", "HyperlaneRoute", "SeasonStanding", "TestGrant"]) {
+    assert.doesNotThrow(() => adminModel(model), model + " remains inspectable");
+    assert.throws(() => adminWritableModel(model), /solo puede modificarse mediante las reglas propias del juego/);
+  }
+  for (const model of ["Planet", "Ship", "FleetMovement", "GalacticEvent"]) {
+    assert.doesNotThrow(() => adminWritableModel(model), model + " remains administrable");
+  }
 });
 
 test("admin editor protects Telegram account identity and claim expiry fields", () => {
