@@ -7,7 +7,7 @@ import {
 } from "../dist/economy.js";
 import { researchCost, researchDuration } from "../dist/research.js";
 import { planetBonus, planetCatalog, shipCatalog } from "../dist/galaxy.js";
-import { selectSafeFleetReturnPlanet } from "../dist/fleet-movements.js";
+import { selectSafeFleetReturnPlanet, shouldReturnPirateInterceptionFleet } from "../dist/fleet-movements.js";
 
 test("building costs scale by level and preserve integer resource amounts", () => {
   assert.deepEqual(costForLevel("iron_mine", 1), {
