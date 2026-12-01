@@ -74,6 +74,13 @@ export function adminWritableModel(name: string) {
   return model;
 }
 
+/** Single source of truth for the only writes permitted during the test stage. */
+export function adminStageOneOperationAllowed(modelName: string, operation: string): boolean {
+  if (modelName === "Planet") return operation === "adjustResources";
+  if (modelName === "Ship") return operation === "create" || operation === "adjustQuantity";
+  return false;
+}
+
 function delegateFor(client: any, modelName: string) {
   const delegateName = modelName[0].toLowerCase() + modelName.slice(1);
   const delegate = client[delegateName];
@@ -883,7 +890,7 @@ export async function executeAdminAction(client: any, token: string, adminTelegr
     if (consumed.count !== 1) throw new Error("CONFIRMATION_INVALID");
 
     const model = adminWritableModel(payload.model);
-    if ((model.name === "Planet" && payload.operation !== "adjustResources") || (model.name === "Ship" && !["create", "adjustQuantity"].includes(payload.operation))) throw new Error("MODEL_READ_ONLY");
+    if (!adminStageOneOperationAllowed(model.name, payload.operation)) throw new Error("MODEL_READ_ONLY");
     const idField = idFieldFor(model);
     const delegate = delegateFor(tx, model.name);
     let before: any = null;
@@ -1313,7 +1320,7 @@ adminRouter.post("/prepare", async (req: AuthenticatedRequest, res) => {
     if (!["create", "update", "delete", "adjustResources", "adjustQuantity"].includes(operation)) return res.status(400).json({ error: "Operación administrativa inválida." });
     if (reason.length < 8 || reason.length > 300) return res.status(400).json({ error: "Explicá el motivo de la operación (8 a 300 caracteres)." });
     const model = adminWritableModel(modelName);
-    if ((model.name === "Planet" && operation !== "adjustResources") || (model.name === "Ship" && !["create", "adjustQuantity"].includes(operation))) return res.status(409).json({ error: "En esta etapa los recursos y las naves se ajustan por cantidades desde sus módulos." });
+    if (!adminStageOneOperationAllowed(model.name, operation)) return res.status(409).json({ error: "En esta etapa los recursos y las naves se ajustan por cantidades desde sus módulos." });
     if (operation === "delete" && adminDeleteProtectionReason(model.name)) {
       return res.status(409).json({ error: "La eliminación puede afectar registros relacionados. No está permitida desde el editor genérico." });
     }
