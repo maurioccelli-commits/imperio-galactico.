@@ -51,6 +51,20 @@ function jsonSafe(value: any): any {
   return value;
 }
 
+export function parseAdminPagination(rawLimit: unknown, rawOffset: unknown, defaultLimit = 25, maxLimit = 100): { limit: number; offset: number } {
+  const parse = (value: unknown, fallback: number) => {
+    if (typeof value !== "string" && typeof value !== "number") return fallback;
+    const raw = String(value);
+    if (!/^\\d+$/.test(raw)) return fallback;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) ? parsed : fallback;
+  };
+  return {
+    limit: Math.min(maxLimit, Math.max(1, parse(rawLimit, defaultLimit))),
+    offset: Math.min(1000000, Math.max(0, parse(rawOffset, 0)))
+  };
+}
+
 export function buildAdminAuthorizationMessage(operation: string, model: string, recordId: string | null, reason: string, code: string): string {
   const operationLabels: Record<string, string> = { create: "Crear", update: "Modificar", delete: "Eliminar" };
   const cleanText = (value: string) => Array.from(value, character => {
@@ -526,13 +540,19 @@ adminRouter.get("/overview", async (_req, res) => {
   }
 });
 
-adminRouter.get("/players", async (_req, res) => {
+adminRouter.get("/players", async (req, res) => {
   try {
-    const players = await prisma.player.findMany({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
-    });
-    res.json({ players: adminSafe(players) });
+    const { limit, offset } = parseAdminPagination(req.query.limit, req.query.offset);
+    const [players, total] = await Promise.all([
+      prisma.player.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        skip: offset,
+        take: limit,
+        select: { id: true, commanderName: true, telegramId: true, createdAt: true, mainPlanet: { select: { id: true, name: true } } }
+      }),
+      prisma.player.count()
+    ]);
+    res.json({ players: adminSafe(players), total, limit, offset });
   } catch (error) {
     console.error("Admin player list failed:", error);
     res.status(503).json({ error: "No se pudo cargar la lista de comandantes." });
@@ -605,10 +625,14 @@ adminRouter.get("/models/:model/records", async (req, res) => {
   }
 });
 
-adminRouter.get("/audit", async (_req, res) => {
+adminRouter.get("/audit", async (req, res) => {
   try {
-    const records = await prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
-    res.json({ records: adminSafe(records) });
+    const { limit, offset } = parseAdminPagination(req.query.limit, req.query.offset);
+    const [records, total] = await Promise.all([
+      prisma.adminAuditLog.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: limit }),
+      prisma.adminAuditLog.count()
+    ]);
+    res.json({ records: adminSafe(records), total, limit, offset });
   } catch (error) {
     console.error("Admin audit failed:", error);
     res.status(503).json({ error: "No se pudo cargar la auditoría." });
@@ -724,21 +748,23 @@ export const adminConsoleHtml = String.raw`<!doctype html>
 <div id="status" class="status">Verificando credenciales de administrador…</div>
 <section id="workspace" class="hidden">
 <div id="stats" class="stats"></div>
-<section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Partidas de los comandantes</h2><div class="controls"><label>Jugador<select id="player-select"></select></label><label>Acción<button class="secondary" id="player-load">Ver partida completa</button></label></div><div id="player-snapshot" class="snapshot-view" style="margin-top:10px"><div class="muted">Seleccioná un comandante para consultar su partida.</div></div></section>
+<section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Partidas de los comandantes</h2><div class="controls"><label>Jugador<select id="player-select"></select></label><label>Acción<button class="secondary" id="player-load">Ver partida completa</button></label></div><div class="buttons"><button class="secondary" id="players-prev">← Anteriores</button><span class="muted" id="players-page">Página 1</span><button class="secondary" id="players-next">Siguientes →</button></div><div id="player-snapshot" class="snapshot-view" style="margin-top:10px"><div class="muted">Seleccioná un comandante para consultar su partida.</div></div></section>
 <section class="panel"><h2 style="font-size:15px;margin:0 0 10px">Explorador completo de datos</h2><p class="muted">Los modelos y campos se cargan directamente del esquema de datos. Las nuevas entidades y campos simples aparecerán aquí automáticamente al actualizar el juego.</p>
 <div class="controls"><label>Entidad / modelo<select id="model"></select></label><label>Motivo obligatorio de la operación<input id="reason" maxlength="300" placeholder="Ej.: compensación de soporte / corrección de partida"></label></div>
 <div class="split" style="margin-top:12px"><div><div class="muted" id="record-count">Registros</div><div class="records" id="records"></div><div class="buttons"><button class="secondary" id="new">＋ Crear registro</button><button class="secondary" id="refresh">Actualizar</button></div></div>
 <div><div class="muted" id="editor-title">Seleccioná un registro o creá uno</div><textarea id="editor" spellcheck="false" placeholder="Los campos del registro aparecerán como JSON editable."></textarea><div class="buttons"><button id="save">Guardar cambios</button><button class="danger" id="delete">Eliminar registro</button></div></div></div></section>
-<section class="panel"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2 style="font-size:15px;margin:0">Registro de auditoría</h2><button class="secondary" id="audit-refresh">Actualizar</button></div><div id="audit" class="muted" style="margin-top:10px">Cargando…</div></section>
+<section class="panel"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2 style="font-size:15px;margin:0">Registro de auditoría</h2><button class="secondary" id="audit-refresh">Actualizar</button></div><div class="buttons"><button class="secondary" id="audit-prev">← Anteriores</button><span class="muted" id="audit-page">Página 1</span><button class="secondary" id="audit-next">Siguientes →</button></div><div id="audit" class="muted" style="margin-top:10px">Cargando…</div></section>
 </section></main>
 <script>
 (function(){
  const tg=window.Telegram&&window.Telegram.WebApp; if(tg){tg.ready();tg.expand()}
- const $=id=>document.getElementById(id); let models=[],selectedModel="",selectedId=null,records=[];
+ const $=id=>document.getElementById(id); let models=[],selectedModel="",selectedId=null,records=[],playersOffset=0,auditOffset=0; const pageSize=25;
  function say(message,error){$("status").textContent=message;$("status").style.color=error?"#ff9eae":"#b9d3ef"}
  async function api(path,options){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);try{const headers={"authorization":"tma "+(tg?.initData||""),...(options?.body?{"content-type":"application/json"}:{})};const response=await fetch("/api/admin"+path,{...options,signal:controller.signal,headers:{...headers,...(options?.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({error:"Respuesta inválida"}));if(!response.ok)throw new Error(data.error||("Error HTTP "+response.status));return data}catch(error){if(error?.name==="AbortError")throw new Error("El servidor tardó demasiado en responder ("+path+"). Cerrá y reabrí la consola; si persiste, informá este mensaje.");throw error}finally{clearTimeout(timeout)}}
  function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
- async function boot(){try{say("Credenciales verificadas. Cargando modelos administrativos…");await api("/session");$("workspace").classList.remove("hidden");say("Cargando estructura de datos…");const modelData=await api("/models");models=modelData.models;say("Cargando resumen de la galaxia…");const overview=await api("/overview");say("Cargando comandantes…");const playerData=await api("/players");$("player-select").innerHTML=playerData.players.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.commanderName)+' · '+escapeHtml(p.mainPlanet?.name||'Sin capital')+'</option>').join("");$("model").innerHTML=models.map(m=>'<option value="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+' ('+m.fields.length+' campos)</option>').join("");$("stats").innerHTML=Object.entries(overview.counts).map(([name,count])=>'<div class="stat"><b>'+Number(count).toLocaleString("es-AR")+'</b><small>'+escapeHtml(name)+'</small></div>').join("");selectedModel=$("model").value;say("Cargando registros del modelo "+selectedModel+"…");await loadRecords();say("Cargando auditoría…");await loadAudit();say("Acceso administrativo autorizado. Las operaciones de escritura requieren doble confirmación.");}catch(e){say("No se pudo completar la carga: "+(e?.message||String(e)),true)}}
+ async function boot(){try{say("Credenciales verificadas. Cargando modelos administrativos…");await api("/session");$("workspace").classList.remove("hidden");say("Cargando estructura de datos…");const modelData=await api("/models");models=modelData.models;say("Cargando resumen de la galaxia…");const overview=await api("/overview");$("model").innerHTML=models.map(m=>'<option value="'+escapeHtml(m.name)+'">'+escapeHtml(m.name)+' ('+m.fields.length+' campos)</option>').join("");$("stats").innerHTML=Object.entries(overview.counts).map(([name,count])=>'<div class="stat"><b>'+Number(count).toLocaleString("es-AR")+'</b><small>'+escapeHtml(name)+'</small></div>').join("");selectedModel=$("model").value;say("Cargando comandantes…");await loadPlayers();say("Cargando registros del modelo "+selectedModel+"…");await loadRecords();say("Cargando auditoría…");await loadAudit();say("Acceso administrativo autorizado. Las operaciones de escritura requieren doble confirmación.");}catch(e){say("No se pudo completar la carga: "+(e?.message||String(e)),true)}}
+  async function loadPlayers(){const data=await api("/players?limit="+pageSize+"&offset="+playersOffset);$("player-select").innerHTML=data.players.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.commanderName)+' · '+escapeHtml(p.mainPlanet?.name||'Sin capital')+'</option>').join("");$("players-page").textContent="Mostrando "+(data.total?data.offset+1:0)+"–"+(data.offset+data.players.length)+" de "+data.total;$("players-prev").disabled=data.offset===0;$("players-next").disabled=data.offset+data.players.length>=data.total;if(!data.players.length)$("player-snapshot").innerHTML='<div class="muted">No hay comandantes en esta página.</div>';}
+
  async function loadRecords(){selectedModel=$("model").value;selectedId=null;$("editor").value="";$("editor-title").textContent="Seleccioná un registro o creá uno";const data=await api("/models/"+encodeURIComponent(selectedModel)+"/records?take=100");records=data.records;$("record-count").textContent=data.count+" registros · mostrando "+records.length;$("records").innerHTML=records.map((r,i)=>'<button class="record" data-index="'+i+'">'+escapeHtml(String(r[models.find(m=>m.name===selectedModel).idField]??"sin ID"))+' · '+escapeHtml(JSON.stringify(r).slice(0,130))+'</button>').join("");$("records").querySelectorAll("button").forEach(button=>button.addEventListener("click",()=>selectRecord(Number(button.dataset.index),button)))}
  function selectRecord(index,button){selectedId=String(records[index][models.find(m=>m.name===selectedModel).idField]);$("editor").value=JSON.stringify(records[index],null,2);$("editor-title").textContent="Registro "+selectedId;document.querySelectorAll(".record").forEach(x=>x.classList.remove("active"));button.classList.add("active")}
  function esc(value){return escapeHtml(value===null||value===undefined?"—":String(value))}
@@ -753,7 +779,11 @@ export const adminConsoleHtml = String.raw`<!doctype html>
  async function confirmAction(operation,data){const reason=$("reason").value.trim();if(reason.length<8){say("Escribí un motivo de al menos 8 caracteres.",true);return}const payload={operation,model:selectedModel,recordId:selectedId,data,reason};const challenge=await api("/prepare",{method:"POST",body:JSON.stringify(payload)});const phrase=operation==="delete"?"ELIMINAR":"CONFIRMAR";const code=window.prompt("Telegram envió un código de seguridad al administrador. Ingresalo para continuar.");if(!code){say("Operación cancelada. No se modificaron datos.");return}const accepted=window.prompt("Escribí exactamente "+phrase+" para continuar.");if(accepted!==phrase){say("Operación cancelada. No se modificaron datos.");return}const result=await api("/execute",{method:"POST",body:JSON.stringify({challenge:challenge.challenge,confirmation:phrase,secondFactorCode:code.trim().toLowerCase()})});say("Operación completada: "+result.operation+" · "+result.model+" · "+result.recordId);await loadRecords();await loadAudit()}
  $("save").addEventListener("click",async()=>{try{const raw=JSON.parse($("editor").value);if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("El editor debe contener un objeto JSON.");if(selectedId)delete raw[models.find(m=>m.name===selectedModel).idField];await confirmAction(selectedId?"update":"create",raw)}catch(e){say(e.message,true)}});
  $("delete").addEventListener("click",async()=>{if(!selectedId){say("Seleccioná un registro para eliminar.",true);return}const warnings={Planet:"ATENCIÓN: eliminar este planeta puede borrar en cascada las naves estacionadas, construcciones, investigaciones, expediciones, movimientos de flota y descubrimientos asociados. Los movimientos en tránsito pueden perderse.",Player:"ATENCIÓN: eliminar este jugador puede borrar en cascada sus naves, expediciones, movimientos, investigaciones, descubrimientos, rutas hiperespaciales, clasificaciones de temporada y bonificaciones de prueba. Sus planetas (incluida su capital) pueden quedar sin propietario. Los informes de combate se conservan como referencias históricas.",Ship:"Se eliminará este registro de nave y su cantidad dejará de estar disponible en la partida.",FleetMovement:"Se eliminará este movimiento de flota. Las naves asociadas al movimiento podrían dejar de estar representadas en tránsito."};const warning=warnings[selectedModel]||"Se eliminará este registro. Las relaciones dependientes pueden verse afectadas por las reglas de borrado de la base de datos.";if(!window.confirm(warning+"\n\nEsta acción no se puede deshacer. ¿Querés continuar con la preparación de la eliminación?")){say("Eliminación cancelada. No se modificaron datos.");return}try{await confirmAction("delete",null)}catch(e){say(e.message,true)}});
- async function loadAudit(){const data=await api("/audit");$("audit").innerHTML=data.records.length?data.records.map(item=>'<div class="audit"><b>'+escapeHtml(item.operation.toUpperCase())+' · '+escapeHtml(item.modelName)+'</b> · '+escapeHtml(item.recordId||"nuevo")+'<br>'+escapeHtml(item.reason)+'<br><span class="muted">Admin '+escapeHtml(item.adminTelegramId)+' · '+escapeHtml(new Date(item.createdAt).toLocaleString("es-AR"))+'</span></div>').join(""):'Sin operaciones registradas.'}
+ async function loadAudit(){const data=await api("/audit?limit="+pageSize+"&offset="+auditOffset);$("audit").innerHTML=data.records.length?data.records.map(item=>'<div class="audit"><b>'+escapeHtml(item.operation.toUpperCase())+' · '+escapeHtml(item.modelName)+'</b> · '+escapeHtml(item.recordId||"nuevo")+'<br>'+escapeHtml(item.reason)+'<br><span class="muted">Admin '+escapeHtml(item.adminTelegramId)+' · '+escapeHtml(new Date(item.createdAt).toLocaleString("es-AR"))+'</span></div>').join(""):'Sin operaciones registradas.';$("audit-page").textContent="Mostrando "+(data.total?data.offset+1:0)+"–"+(data.offset+data.records.length)+" de "+data.total;$("audit-prev").disabled=data.offset===0;$("audit-next").disabled=data.offset+data.records.length>=data.total}
+ $("players-prev").addEventListener("click",()=>{playersOffset=Math.max(0,playersOffset-pageSize);loadPlayers().catch(e=>say(e.message,true))});
+ $("players-next").addEventListener("click",()=>{playersOffset+=pageSize;loadPlayers().catch(e=>say(e.message,true))});
+ $("audit-prev").addEventListener("click",()=>{auditOffset=Math.max(0,auditOffset-pageSize);loadAudit().catch(e=>say(e.message,true))});
+ $("audit-next").addEventListener("click",()=>{auditOffset+=pageSize;loadAudit().catch(e=>say(e.message,true))});
  $("audit-refresh").addEventListener("click",()=>loadAudit().catch(e=>say(e.message,true)));
  boot();
 })();
