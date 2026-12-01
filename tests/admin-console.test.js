@@ -978,5 +978,6 @@ test("stage-one ship grants require a positive quantity and allow zero only when
   assert.throws(() => validateAdminDomainValues("Ship", { quantity: -1 }), /no puede ser negativa/);
   assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 0 }, { id: "ship-1", quantity: 3 }));
   assert.doesNotThrow(() => validateAdminDomainValues("Ship", { quantity: 4 }));
+  assert.throws(() => validateAdminDomainValues("Ship", { quantity: 2147483648 }), /supera el máximo/);
   assert.throws(() => validateAdminDomainValues("Ship", {}, { id: "ship-1", quantity: -1 }), /no puede ser negativo/);
 });
