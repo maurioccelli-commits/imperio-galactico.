@@ -166,7 +166,10 @@ test("admin preparation returns safe validation details but hides database inter
 });
 
 test("admin editor rejects ships, missions, movements and research assigned to another player's planet", async () => {
-  const client = { planet: { findUnique: async ({ where }) => ({ ownerId: where.id === "owned-planet" ? "player-a" : null }) } };
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
+    planet: { findUnique: async ({ where }) => ({ ownerId: where.id === "owned-planet" ? "player-a" : null }) }
+  };
   for (const [model, data] of [
     ["Ship", { playerId: "player-b", planetId: "owned-planet" }],
     ["FleetMission", { playerId: "player-b", originPlanetId: "owned-planet" }],
@@ -178,7 +181,10 @@ test("admin editor rejects ships, missions, movements and research assigned to a
 });
 
 test("admin editor validates merged ownership when only one side of a relation changes", async () => {
-  const client = { planet: { findUnique: async () => ({ ownerId: "player-a" }) } };
+  const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
+    planet: { findUnique: async () => ({ ownerId: "player-a" }) }
+  };
   await assert.rejects(
     validateAdminOwnershipConsistency(client, "Ship", { playerId: "player-b" }, { playerId: "player-a", planetId: "owned-planet" }),
     /debe ser el propietario/
@@ -197,6 +203,7 @@ test("admin editor rejects ownership records pointing to missing planets", async
 
 test("admin editor accepts a capital owned through mainOwnerId for ships, missions, movements and research", async () => {
   const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
     planet: {
       findUnique: async () => ({ ownerId: null, mainOwnerId: "player-capital" })
     }
@@ -213,6 +220,7 @@ test("admin editor accepts a capital owned through mainOwnerId for ships, missio
 
 test("admin editor rejects a planet owned by neither ownerId nor mainOwnerId", async () => {
   const client = {
+    player: { findUnique: async () => ({ commanderName: "Aetheriusar" }) },
     planet: {
       findUnique: async () => ({ ownerId: "player-a", mainOwnerId: null })
     }
