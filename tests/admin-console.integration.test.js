@@ -41,8 +41,8 @@ test("admin resource adjustments use atomic deltas, are audited, and single-use"
       name: prefix + "-world", planetType: "terrestre", size: "mediano", ownerId: playerId, iron: 10n
     } });
     planetId = planet.id;
-    const updated = await resourceAction(20, "Integration resource adjustment");
-    assert.equal(updated.operation, "update");
+    const updated = await resourceAction(10, "Integration resource adjustment");
+    assert.equal(updated.operation, "adjustResources");
     assert.equal(updated.model, "Planet");
     assert.equal(updated.record.iron, "20");
     assert.equal((await db.planet.findUnique({ where: { id: planetId } })).iron, 20n);
