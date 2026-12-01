@@ -585,6 +585,20 @@ test("admin editor rejects return movements whose safe destination belongs to an
 });
 
 
+test("admin editor reserves the pirate NPC identity", () => {
+  assert.throws(
+    () => validateAdminDomainValues("Player", { commanderName: "Corsarios del Vacío" }, { commanderName: "Aetheriusar" }),
+    /reservado para la flota NPC/
+  );
+  assert.throws(
+    () => validateAdminDomainValues("Player", { commanderName: "Corsarios Renombrados" }, { commanderName: "Corsarios del Vacío" }),
+    /identidad del NPC pirata/
+  );
+  assert.doesNotThrow(
+    () => validateAdminDomainValues("Player", { commanderName: "Corsarios del Vacío" }, { commanderName: "Corsarios del Vacío" })
+  );
+});
+
 test("admin editor rejects negative economic balances and invalid ship quantities", () => {
   assert.throws(() => validateAdminDomainValues("Planet", { iron: -1n }), /no puede ser negativo/);
   assert.throws(() => validateAdminDomainValues("Planet", { credits: -5n }), /no puede ser negativo/);
