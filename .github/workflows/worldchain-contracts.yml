@@ -1,0 +1,25 @@
+name: World Colonies contracts
+on:
+  push:
+    branches: [worldchain-colony-v1]
+    paths:
+      - "contracts/**"
+      - ".github/workflows/worldchain-contracts.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "contracts/**"
+jobs:
+  compile-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --include=optional --no-audit
+      - run: npm run compile
+      - run: npm test

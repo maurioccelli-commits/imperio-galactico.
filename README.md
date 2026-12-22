@@ -59,3 +59,18 @@ La liquidación de producción ocurre al consultar el planeta; todavía no exist
 Subí estos archivos al repositorio GitHub conectado a Railway. Conservá el servicio PostgreSQL y sus datos. Tras el despliegue, abrí la URL pública, buscá `Aetheriusar` y usá el panel del planeta.
 
 **Seguridad de prototipo:** las rutas `/api/dev/*` siguen siendo herramientas sin autenticación. No compartas el enlace como juego público ni introduzcas información sensible. Antes de abrir el juego a jugadores reales habrá que implementar autenticación Telegram y autorización por propietario.
+
+
+## World Colonies v1 · World Chain
+
+Esta rama incorpora una primera versión on-chain separada del prototipo anterior:
+- Tierras ERC-721 compradas con WLD.
+- CLY como moneda interna con suministro máximo configurable.
+- Kit inicial único para cada billetera propietaria de tierra.
+- Cuatro edificios, inventario y producción registrados en contratos.
+- Interfaz web conectada a billetera EVM en `web/index.html`.
+- Contratos y pruebas en `contracts/`; reglas en `docs/WORLDCHAIN_V1.md`.
+
+Para compilar y probar: entrar en `contracts/`, ejecutar `npm install`, `npm run compile` y `npm test`. Para desplegar en World Chain Sepolia, completar `.env` a partir de `.env.example` y ejecutar `npm run deploy:sepolia`. En Sepolia se puede desplegar automáticamente un WLD simulado; en mainnet se exige una dirección WLD real verificada.
+
+La rama no despliega contratos ni mueve WLD real. La versión anterior en `main` permanece intacta.
