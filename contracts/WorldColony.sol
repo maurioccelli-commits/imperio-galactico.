@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
@@ -49,12 +50,12 @@ contract ColonyLand is ERC721, Ownable, ReentrancyGuard {
         emit LandPriceChanged(landId, priceWld, listed);
     }
     function buyLand(uint256 landId) external nonReentrant {
-        Land memory land = lands[landId];
-        require(land.listed && land.priceWld > 0, "not for sale");
+        Land memory item = lands[landId];
+        require(item.listed && item.priceWld > 0, "not for sale");
         lands[landId].listed = false;
-        wld.safeTransferFrom(msg.sender, treasury, land.priceWld);
+        wld.safeTransferFrom(msg.sender, treasury, item.priceWld);
         _safeMint(msg.sender, landId);
-        emit LandPurchased(landId, msg.sender, land.priceWld);
+        emit LandPurchased(landId, msg.sender, item.priceWld);
     }
 }
 
@@ -63,23 +64,26 @@ contract WorldColony is Ownable, ReentrancyGuard {
     uint256 public constant STARTER_CLY = 100 ether;
     ColonyCredit public immutable cly;
     ColonyLand public immutable land;
-    struct Inventory { uint128 energy; uint128 ore; uint128 food; uint128 components; uint64 lastClaim; bool starterClaimed; }
-    struct Plot { uint32 solar; uint32 mine; uint32 farm; uint32 factory; }
+    struct Inventory { uint128 energy; uint128 ore; uint128 food; uint128 components; bool starterClaimed; }
+    struct Plot { uint32 solar; uint32 mine; uint32 farm; uint32 factory; uint64 lastClaim; }
     mapping(address => Inventory) public inventory;
     mapping(uint256 => Plot) public plots;
-    event StarterClaimed(address indexed player, uint256 cly);
+    event StarterClaimed(address indexed player, uint256 indexed landId, uint256 cly);
     event ProductionClaimed(address indexed player, uint256 indexed landId, uint256 elapsed, uint256 clyMinted);
     event BuildingConstructed(address indexed player, uint256 indexed landId, uint8 buildingType, uint256 level, uint256 clyCost);
     constructor(address cly_, address land_) Ownable(msg.sender) {
         require(cly_ != address(0) && land_ != address(0), "zero address");
         cly = ColonyCredit(cly_); land = ColonyLand(land_);
     }
-    function claimStarter() external {
+    function claimStarter(uint256 landId) external {
+        require(land.ownerOf(landId) == msg.sender, "buy land first");
         Inventory storage inv = inventory[msg.sender];
         require(!inv.starterClaimed, "starter already claimed");
-        inv.starterClaimed = true; inv.lastClaim = uint64(block.timestamp);
-        inv.energy += 100; inv.ore += 50; inv.food += 50;
-        cly.mint(msg.sender, STARTER_CLY); emit StarterClaimed(msg.sender, STARTER_CLY);
+        inv.starterClaimed = true;
+        inv.energy += 100; inv.ore += 50; inv.food += 50; inv.components += 20;
+        plots[landId].lastClaim = uint64(block.timestamp);
+        cly.mint(msg.sender, STARTER_CLY);
+        emit StarterClaimed(msg.sender, landId, STARTER_CLY);
     }
     function construct(uint256 landId, uint8 buildingType) external nonReentrant {
         require(land.ownerOf(landId) == msg.sender, "not land owner");
@@ -92,37 +96,36 @@ contract WorldColony is Ownable, ReentrancyGuard {
         else level = p.factory;
         require(level < 20, "max level");
         uint256 cost = (25 + level * 20) * 1 ether;
-        cly.transferFrom(msg.sender, address(this), cost);
         Inventory storage inv = inventory[msg.sender];
         uint256 oreCost = 10 + level * 5;
         uint256 componentCost = 5 + level * 3;
         require(inv.ore >= oreCost && inv.components >= componentCost, "resources missing");
+        cly.transferFrom(msg.sender, address(this), cost);
         inv.ore -= uint128(oreCost); inv.components -= uint128(componentCost);
         if (buildingType == 0) p.solar++;
         else if (buildingType == 1) p.mine++;
         else if (buildingType == 2) p.farm++;
         else p.factory++;
+        if (p.lastClaim == 0) p.lastClaim = uint64(block.timestamp);
         emit BuildingConstructed(msg.sender, landId, buildingType, level + 1, cost);
     }
     function claimProduction(uint256 landId) external {
         require(land.ownerOf(landId) == msg.sender, "not land owner");
+        Plot storage p = plots[landId];
+        require(p.lastClaim != 0, "claim starter first");
+        uint256 elapsed = block.timestamp - p.lastClaim;
+        uint256 capped = elapsed > MAX_OFFLINE ? MAX_OFFLINE : elapsed;
+        uint256 hoursElapsed = capped / 1 hours;
+        require(hoursElapsed > 0, "nothing to claim yet");
+        p.lastClaim += uint64(hoursElapsed * 1 hours);
         Inventory storage inv = inventory[msg.sender];
-        if (inv.lastClaim == 0) inv.lastClaim = uint64(block.timestamp);
-        uint256 elapsed = block.timestamp - inv.lastClaim;
-        require(elapsed > 0, "nothing to claim");
-        if (elapsed > MAX_OFFLINE) elapsed = MAX_OFFLINE;
-        inv.lastClaim = uint64(block.timestamp);
-        Plot memory p = plots[landId];
-        uint256 hoursElapsed = elapsed / 1 hours;
-        uint256 energyOut = uint256(p.solar) * hoursElapsed * 10;
-        uint256 oreOut = uint256(p.mine) * hoursElapsed * 5;
-        uint256 foodOut = uint256(p.farm) * hoursElapsed * 8;
-        uint256 componentsOut = uint256(p.factory) * hoursElapsed * 2;
-        inv.energy += uint128(energyOut); inv.ore += uint128(oreOut);
-        inv.food += uint128(foodOut); inv.components += uint128(componentsOut);
+        inv.energy += uint128(uint256(p.solar) * hoursElapsed * 10);
+        inv.ore += uint128(uint256(p.mine) * hoursElapsed * 5);
+        inv.food += uint128(uint256(p.farm) * hoursElapsed * 8);
+        inv.components += uint128(uint256(p.factory) * hoursElapsed * 2);
         uint256 minted = (uint256(p.solar) + p.mine + p.farm + p.factory) * hoursElapsed * 1 ether;
         if (minted > 0) cly.mint(msg.sender, minted);
-        emit ProductionClaimed(msg.sender, landId, elapsed, minted);
+        emit ProductionClaimed(msg.sender, landId, hoursElapsed * 1 hours, minted);
     }
     function getPlot(uint256 landId) external view returns (Plot memory) { return plots[landId]; }
 }
